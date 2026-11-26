@@ -19,6 +19,7 @@
                     "Invoices"
                 ],
                 "summary": "List invoices",
+                "operationId": "getFrameworkInvoices",
                 "parameters": [
                     {
                         "type": "integer",
@@ -108,6 +109,7 @@
                     "Invoices"
                 ],
                 "summary": "Create a new invoice",
+                "operationId": "createFrameworkInvoice",
                 "parameters": [
                     {
                         "description": "Invoice data",
@@ -171,6 +173,7 @@
                     "Invoices"
                 ],
                 "summary": "Get invoice by ID",
+                "operationId": "getFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -233,6 +236,7 @@
                     "Invoices"
                 ],
                 "summary": "Update invoice",
+                "operationId": "updateFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -301,6 +305,7 @@
                     "Invoices"
                 ],
                 "summary": "Delete invoice",
+                "operationId": "deleteFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -366,6 +371,7 @@
                     "Invoices"
                 ],
                 "summary": "Cancel invoice",
+                "operationId": "cancelFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -450,6 +456,7 @@
                     "Invoices"
                 ],
                 "summary": "Finalize invoice",
+                "operationId": "finalizeFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -524,6 +531,7 @@
                     "Invoices"
                 ],
                 "summary": "Generate invoice PDF",
+                "operationId": "generateFrameworkInvoicePDF",
                 "parameters": [
                     {
                         "type": "integer",
@@ -602,6 +610,7 @@
                     "Invoices"
                 ],
                 "summary": "Mark invoice as paid",
+                "operationId": "markFrameworkInvoiceAsPaid",
                 "parameters": [
                     {
                         "type": "integer",
@@ -679,6 +688,7 @@
                     "Invoices"
                 ],
                 "summary": "Mark invoice as paid",
+                "operationId": "payFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -767,6 +777,7 @@
                     "Invoices"
                 ],
                 "summary": "Send payment reminder",
+                "operationId": "remindFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -838,6 +849,7 @@
                     "Invoices"
                 ],
                 "summary": "Mark invoice as sent",
+                "operationId": "markFrameworkInvoiceAsSent",
                 "parameters": [
                     {
                         "type": "integer",

@@ -826,6 +826,8 @@ func (s *CalendarService) DeleteCalendarSeries(id, tenantID, userID uint, req en
 					"tenant_id":         entry.TenantID,
 					"user_id":           entry.UserID,
 					"calendar_id":       entry.CalendarID,
+					"series_id":         id,
+					"future_only":       true,
 				}
 				fmt.Printf("event to publish: delete calendar entry %d\n", entry.ID)
 				if err := s.eventBus.Publish("calendar.entry.deleted", event); err != nil {
@@ -864,6 +866,8 @@ func (s *CalendarService) DeleteCalendarSeries(id, tenantID, userID uint, req en
 				"tenant_id":         entry.TenantID,
 				"user_id":           entry.UserID,
 				"calendar_id":       entry.CalendarID,
+				"series_id":         id,
+				"future_only":       true,
 			}
 			if err := s.eventBus.Publish("calendar.entry.deleted", event); err != nil {
 				// Log error but don't fail the delete operation

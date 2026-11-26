@@ -1,6 +1,7 @@
 package services
 
 import (
+	"encoding/json"
 	"fmt"
 	"sort"
 	"time"
@@ -100,6 +101,7 @@ func (s *FreeSlotsService) CalculateFreeSlots(req FreeSlotsRequest, template *en
 
 	// Generate all possible slots
 	allSlots := s.generateAllSlots(req, template, loc, weeklyAvailability)
+	allSlots = s.filterHolidaySlots(allSlots, req, template)
 
 	// Filter out slots that conflict with existing entries
 	availableSlots := s.filterConflictingSlots(allSlots, existingEntries, template.BufferTime)
@@ -136,7 +138,8 @@ func (s *FreeSlotsService) CalculateFreeSlots(req FreeSlotsRequest, template *en
 func (s *FreeSlotsService) getWeeklyAvailabilityWithFallback(calendarID, tenantID uint, templateAvailability entities.WeeklyAvailability) entities.WeeklyAvailability {
 	// Check if template has any availability defined
 	if s.hasAvailability(templateAvailability) {
-		return templateAvailability
+		availability := templateAvailability
+		return s.applyTenantWorkingTime(availability, tenantID)
 	}
 
 	// Fallback to calendar availability
@@ -163,13 +166,163 @@ func (s *FreeSlotsService) getWeeklyAvailabilityWithFallback(calendarID, tenantI
 		var calendarAvailability entities.WeeklyAvailability
 		if err := calendarAvailability.Scan(availBytes); err == nil {
 			if s.hasAvailability(calendarAvailability) {
-				return calendarAvailability
+				return s.applyTenantWorkingTime(calendarAvailability, tenantID)
 			}
 		}
 	}
 
 	// Default: all days 00:00-23:59 (full availability)
-	return s.getDefaultAllDayAvailability()
+	return s.applyTenantWorkingTime(s.getDefaultAllDayAvailability(), tenantID)
+}
+
+type workingTimeDay struct {
+	Enabled bool   `json:"enabled"`
+	Start   string `json:"start"`
+	End     string `json:"end"`
+}
+
+func (s *FreeSlotsService) applyTenantWorkingTime(availability entities.WeeklyAvailability, tenantID uint) entities.WeeklyAvailability {
+	var data []byte
+	if s.repo != nil {
+		value, err := s.repo.GetTenantWorkingTime(nil, tenantID)
+		if err == nil {
+			data = value
+		}
+	} else if s.db != nil {
+		var row struct {
+			Data []byte `gorm:"column:data"`
+		}
+		err := s.db.Table("settings").
+			Select("data").
+			Where("tenant_id = ? AND domain = ? AND key = ?", tenantID, "working_time", "schedule").
+			Take(&row).Error
+		if err == nil {
+			data = row.Data
+		}
+	}
+
+	if len(data) == 0 {
+		return availability
+	}
+
+	var schedule map[string]workingTimeDay
+	if err := json.Unmarshal(data, &schedule); err != nil {
+		return availability
+	}
+
+	availability.Monday = intersectWorkingTime(availability.Monday, schedule["monday"])
+	availability.Tuesday = intersectWorkingTime(availability.Tuesday, schedule["tuesday"])
+	availability.Wednesday = intersectWorkingTime(availability.Wednesday, schedule["wednesday"])
+	availability.Thursday = intersectWorkingTime(availability.Thursday, schedule["thursday"])
+	availability.Friday = intersectWorkingTime(availability.Friday, schedule["friday"])
+	availability.Saturday = intersectWorkingTime(availability.Saturday, schedule["saturday"])
+	availability.Sunday = intersectWorkingTime(availability.Sunday, schedule["sunday"])
+	return availability
+}
+
+func intersectWorkingTime(base []entities.TimeRange, working workingTimeDay) []entities.TimeRange {
+	if !working.Enabled {
+		return []entities.TimeRange{}
+	}
+	if working.Start == "" || working.End == "" {
+		return base
+	}
+
+	start, startErr := time.Parse("15:04", working.Start)
+	end, endErr := time.Parse("15:04", working.End)
+	if startErr != nil || endErr != nil || !end.After(start) {
+		return base
+	}
+
+	result := make([]entities.TimeRange, 0)
+	for _, rangeValue := range base {
+		baseStart, baseStartErr := time.Parse("15:04", rangeValue.Start)
+		baseEnd, baseEndErr := time.Parse("15:04", rangeValue.End)
+		if baseStartErr != nil || baseEndErr != nil {
+			continue
+		}
+
+		overlapStart := baseStart
+		if start.After(overlapStart) {
+			overlapStart = start
+		}
+		overlapEnd := baseEnd
+		if end.Before(overlapEnd) {
+			overlapEnd = end
+		}
+		if overlapEnd.After(overlapStart) {
+			result = append(result, entities.TimeRange{
+				Start: overlapStart.Format("15:04"),
+				End:   overlapEnd.Format("15:04"),
+			})
+		}
+	}
+	return result
+}
+
+func (s *FreeSlotsService) filterHolidaySlots(slots []entities.TimeSlot, req FreeSlotsRequest, template *entities.BookingTemplate) []entities.TimeSlot {
+	var rows []repo.HolidayDateRow
+	var err error
+	if s.repo != nil {
+		rows, err = s.repo.GetHolidayDates(nil, req.CalendarID, req.TenantID, req.StartDate, req.EndDate)
+	} else if s.db != nil {
+		var dbRows []struct {
+			Type      string
+			StartTime *time.Time
+			EndTime   *time.Time
+		}
+		err = s.db.Table("calendar_entries").
+			Select("type, start_time, end_time").
+			Where("calendar_id = ? AND tenant_id = ? AND type IN (?, ?) AND deleted_at IS NULL", req.CalendarID, req.TenantID, "public_holiday", "school_holiday").
+			Where("start_time <= ? AND (end_time >= ? OR end_time IS NULL)", req.EndDate, req.StartDate).
+			Find(&dbRows).Error
+		if err == nil {
+			for _, row := range dbRows {
+				rows = append(rows, repo.HolidayDateRow{Type: row.Type, StartTime: row.StartTime, EndTime: row.EndTime})
+			}
+		}
+	}
+	if err != nil || len(rows) == 0 {
+		return slots
+	}
+
+	allowSchoolHolidays := template.AllowSchoolHolidays != nil && *template.AllowSchoolHolidays
+	filtered := make([]entities.TimeSlot, 0, len(slots))
+	for _, slot := range slots {
+		slotStart, parseErr := time.Parse(time.RFC3339, slot.StartTime)
+		if parseErr != nil {
+			slotStart, parseErr = time.Parse(time.RFC3339Nano, slot.StartTime)
+		}
+		if parseErr != nil {
+			filtered = append(filtered, slot)
+			continue
+		}
+
+		blocked := false
+		slotDate := slotStart.Format("2006-01-02")
+		for _, holiday := range rows {
+			if holiday.StartTime == nil {
+				continue
+			}
+			holidayEnd := holiday.EndTime
+			if holidayEnd == nil {
+				holidayEnd = holiday.StartTime
+			}
+			holidayStartDate := holiday.StartTime.Format("2006-01-02")
+			holidayEndDate := holidayEnd.Format("2006-01-02")
+			if slotDate < holidayStartDate || slotDate > holidayEndDate {
+				continue
+			}
+			if holiday.Type == "public_holiday" || (holiday.Type == "school_holiday" && !allowSchoolHolidays) {
+				blocked = true
+				break
+			}
+		}
+		if !blocked {
+			filtered = append(filtered, slot)
+		}
+	}
+	return filtered
 }
 
 // hasAvailability checks if WeeklyAvailability has any time ranges defined

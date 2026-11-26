@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/AgileExecutives/ae-framework/shared-modules/booking/entities"
+	"github.com/AgileExecutives/ae-framework/shared-modules/booking/repo"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -26,6 +27,73 @@ func TestGetWeeklyAvailabilityWithFallback_TemplateHasAvailability(t *testing.T)
 	assert.Equal(t, "09:00", result.Monday[0].Start)
 	assert.Equal(t, 1, len(result.Friday))
 	assert.Equal(t, "10:00", result.Friday[0].Start)
+}
+
+func TestGetWeeklyAvailabilityWithFallback_AppliesTenantWorkingTime(t *testing.T) {
+	db := setupFreeSlotsTestDB(t)
+	service := newTestFreeSlotsService(db)
+
+	err := db.Exec(`
+		CREATE TABLE settings (
+			id INTEGER PRIMARY KEY,
+			tenant_id INTEGER,
+			domain TEXT,
+			key TEXT,
+			data JSON
+		)
+	`).Error
+	require.NoError(t, err)
+
+	schedule := []byte(`{"monday":{"enabled":true,"start":"10:00","end":"15:30"},"tuesday":{"enabled":true,"start":"09:00","end":"17:00"},"wednesday":{"enabled":true,"start":"09:00","end":"17:00"},"thursday":{"enabled":true,"start":"09:00","end":"17:00"},"friday":{"enabled":true,"start":"09:00","end":"17:00"},"saturday":{"enabled":false,"start":"","end":""},"sunday":{"enabled":false,"start":"","end":""}}`)
+	require.NoError(t, db.Exec(
+		`INSERT INTO settings (tenant_id, domain, key, data) VALUES (?, ?, ?, ?)`,
+		1, "working_time", "schedule", schedule,
+	).Error)
+
+	templateAvailability := entities.WeeklyAvailability{
+		Monday: []entities.TimeRange{{Start: "09:00", End: "17:00"}},
+		Sunday: []entities.TimeRange{{Start: "09:00", End: "12:00"}},
+	}
+
+	result := service.getWeeklyAvailabilityWithFallback(1, 1, templateAvailability)
+
+	require.Len(t, result.Monday, 1)
+	assert.Equal(t, "10:00", result.Monday[0].Start)
+	assert.Equal(t, "15:30", result.Monday[0].End)
+	assert.Empty(t, result.Sunday)
+}
+
+func TestFilterHolidaySlots_PublicAndSchoolHolidays(t *testing.T) {
+	bookingRepo := repo.NewInMemoryBookingRepo()
+	publicDate := time.Date(2026, 12, 25, 0, 0, 0, 0, time.UTC)
+	schoolStart := time.Date(2026, 12, 21, 0, 0, 0, 0, time.UTC)
+	schoolEnd := time.Date(2026, 12, 23, 23, 59, 59, 0, time.UTC)
+	bookingRepo.SetHoliday(1, 1, "public_holiday", &publicDate, &publicDate)
+	bookingRepo.SetHoliday(1, 1, "school_holiday", &schoolStart, &schoolEnd)
+
+	service := NewFreeSlotsServiceWithRepo(bookingRepo)
+	allowSchool := false
+	template := &entities.BookingTemplate{AllowSchoolHolidays: &allowSchool}
+	req := FreeSlotsRequest{
+		CalendarID: 1,
+		TenantID:   1,
+		StartDate:  schoolStart,
+		EndDate:    publicDate,
+	}
+
+	slots := []entities.TimeSlot{
+		{StartTime: "2026-12-21T09:00:00Z"},
+		{StartTime: "2026-12-24T09:00:00Z"},
+		{StartTime: "2026-12-25T09:00:00Z"},
+	}
+
+	filtered := service.filterHolidaySlots(slots, req, template)
+	require.Len(t, filtered, 1)
+	assert.Equal(t, "2026-12-24T09:00:00Z", filtered[0].StartTime)
+
+	allowSchool = true
+	filtered = service.filterHolidaySlots(slots, req, template)
+	require.Len(t, filtered, 2)
 }
 
 func TestGetWeeklyAvailabilityWithFallback_EmptyTemplateUsesCalendar(t *testing.T) {

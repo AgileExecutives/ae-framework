@@ -136,7 +136,7 @@ func TestTemplateContractsEndpoints(t *testing.T) {
 	}
 	vdata = vresp["data"].(map[string]interface{})
 	if validRes, ok := vdata["valid"].(bool); !ok || validRes {
-		t.Fatalf("expected valid=false, got %v", vdata["valid"])
+		t.Fatalf("expected valid=false, got %v; response=%s", vdata["valid"], body)
 	}
 
 	// Complex invoice validation

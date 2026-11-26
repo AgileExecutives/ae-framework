@@ -120,13 +120,13 @@ func (s *PDFService) convertHTMLToPDF(ctx context.Context, html string) ([]byte,
 	printParams := page.PrintToPDFParams{
 		PrintBackground:     true,
 		Landscape:           false,
-		MarginTop:           0.4,
-		MarginBottom:        0.4,
-		MarginLeft:          0.4,
-		MarginRight:         0.4,
+		MarginTop:           0,
+		MarginBottom:        0,
+		MarginLeft:          0,
+		MarginRight:         0,
 		PaperWidth:          8.27, // A4 width in inches
 		PaperHeight:         11.7, // A4 height in inches
-		PreferCSSPageSize:   false,
+		PreferCSSPageSize:   true,
 		DisplayHeaderFooter: false,
 	}
 

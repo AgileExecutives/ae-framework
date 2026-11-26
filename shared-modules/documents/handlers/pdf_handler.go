@@ -158,6 +158,7 @@ func (h *PDFHandler) GeneratePDFFromTemplate(c *gin.Context) {
 // @Failure 404 {object} map[string]interface{} "Invoice not found"
 // @Failure 500 {object} map[string]interface{} "Internal server error"
 // @Security Bearer
+// @ID generateFrameworkInvoiceDocumentPDF
 // @Router /documents/pdf/invoice/{invoice_id} [post]
 func (h *PDFHandler) GenerateInvoicePDF(c *gin.Context) {
 	tenantID := c.GetString("tenant_id")

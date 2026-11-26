@@ -103,6 +103,7 @@ func (s *BookingService) CreateConfiguration(req entities.CreateBookingTemplateR
 		MaxBookingsPerDay:   req.MaxBookingsPerDay,
 		AllowBackToBack:     req.AllowBackToBack,
 		BlockDates:          req.BlockDates,
+		AllowSchoolHolidays: req.AllowSchoolHolidays,
 		AllowedStartMinutes: entities.MinutesArray(req.AllowedStartMinutes),
 	}
 
@@ -262,6 +263,9 @@ func (s *BookingService) UpdateConfiguration(id uint, tenantID uint, req entitie
 	}
 	if req.BlockDates != nil {
 		config.BlockDates = req.BlockDates
+	}
+	if req.AllowSchoolHolidays != nil {
+		config.AllowSchoolHolidays = req.AllowSchoolHolidays
 	}
 	if req.AllowedStartMinutes != nil {
 		config.AllowedStartMinutes = entities.MinutesArray(req.AllowedStartMinutes)

@@ -79,7 +79,9 @@ func (m *InvoiceNumberModule) EventHandlers() []core.EventHandler {
 }
 
 func (m *InvoiceNumberModule) Services() []core.ServiceProvider {
-	return []core.ServiceProvider{}
+	return []core.ServiceProvider{
+		&invoiceNumberServiceProvider{service: m.invoiceNumberService},
+	}
 }
 
 func (m *InvoiceNumberModule) Middleware() []core.MiddlewareProvider {
@@ -91,4 +93,20 @@ func (m *InvoiceNumberModule) SwaggerPaths() []string {
 		"./modules/invoice_number/handlers",
 		"./modules/invoice_number/entities",
 	}
+}
+
+type invoiceNumberServiceProvider struct {
+	service *services.InvoiceNumberService
+}
+
+func (p *invoiceNumberServiceProvider) ServiceName() string {
+	return "invoice-number-service"
+}
+
+func (p *invoiceNumberServiceProvider) ServiceInterface() interface{} {
+	return (*services.InvoiceNumberService)(nil)
+}
+
+func (p *invoiceNumberServiceProvider) Factory(ctx core.ModuleContext) (interface{}, error) {
+	return p.service, nil
 }

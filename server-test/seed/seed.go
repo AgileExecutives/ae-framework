@@ -250,14 +250,14 @@ func seedEmailTemplates(db *gorm.DB, tenantID, organizationID uint) error {
 			TenantID:          tenantID,
 			Module:            "user",
 			TemplateKey:       "welcome",
-			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","properties":{"FirstName":{"type":"string"},"LastName":{"type":"string"},"OrganizationName":{"type":"string"},"ActivationLink":{"type":"string"}}}`)),
+			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","required":["FirstName","LastName","OrganizationName"],"properties":{"FirstName":{"type":"string"},"LastName":{"type":"string"},"OrganizationName":{"type":"string"},"ActivationLink":{"type":"string"}}}`)),
 			DefaultSampleData: datatypes.JSON([]byte(`{"FirstName":"Test","LastName":"User","OrganizationName":"Server Test Organization","ActivationLink":"http://localhost:5173/activate"}`)),
 		},
 		{
 			TenantID:          tenantID,
 			Module:            "user",
 			TemplateKey:       "password_reset",
-			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","properties":{"FirstName":{"type":"string"},"LastName":{"type":"string"},"ResetLink":{"type":"string"},"ExpirationTime":{"type":"string"}}}`)),
+			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","required":["FirstName","LastName","ResetLink","ExpirationTime"],"properties":{"FirstName":{"type":"string"},"LastName":{"type":"string"},"ResetLink":{"type":"string"},"ExpirationTime":{"type":"string"}}}`)),
 			DefaultSampleData: datatypes.JSON([]byte(`{"FirstName":"Test","LastName":"User","ResetLink":"http://localhost:5173/reset","ExpirationTime":"24 hours"}`)),
 		},
 		{

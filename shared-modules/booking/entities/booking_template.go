@@ -44,9 +44,10 @@ type BookingTemplate struct {
 	Timezone string `gorm:"type:varchar(100);not null;default:'UTC'" json:"timezone"` // e.g., "Europe/Berlin"
 
 	// Optional: Advanced settings
-	MaxBookingsPerDay *int           `gorm:"default:null" json:"max_bookings_per_day,omitempty"` // Limit bookings per day
-	AllowBackToBack   *bool          `gorm:"default:null" json:"allow_back_to_back,omitempty"`   // Allow bookings without buffer time
-	BlockDates        DateRangeArray `gorm:"type:jsonb" json:"block_dates,omitempty"`            // Array of dates to block
+	MaxBookingsPerDay   *int           `gorm:"default:null" json:"max_bookings_per_day,omitempty"`   // Limit bookings per day
+	AllowBackToBack     *bool          `gorm:"default:null" json:"allow_back_to_back,omitempty"`     // Allow bookings without buffer time
+	BlockDates          DateRangeArray `gorm:"type:jsonb" json:"block_dates,omitempty"`              // Array of dates to block
+	AllowSchoolHolidays *bool          `gorm:"default:false" json:"allow_school_holidays,omitempty"` // Whether meetings may be booked during school holidays
 
 	// Allowed start minute marks within an hour (e.g., [0,15,30,45]).
 	// Empty means all minute marks are allowed based on slot cadence.

@@ -14,5 +14,4 @@ bin/
 
 # temp
 tmp/
-
-
+modules/templates/server-test/**

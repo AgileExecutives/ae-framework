@@ -30,6 +30,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "List invoices",
+                "operationId": "getFrameworkInvoices",
                 "parameters": [
                     {
                         "type": "integer",
@@ -119,6 +120,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "Create a new invoice",
+                "operationId": "createFrameworkInvoice",
                 "parameters": [
                     {
                         "description": "Invoice data",
@@ -182,6 +184,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "Get invoice by ID",
+                "operationId": "getFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -244,6 +247,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "Update invoice",
+                "operationId": "updateFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -312,6 +316,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "Delete invoice",
+                "operationId": "deleteFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -377,6 +382,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "Cancel invoice",
+                "operationId": "cancelFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -461,6 +467,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "Finalize invoice",
+                "operationId": "finalizeFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -535,6 +542,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "Generate invoice PDF",
+                "operationId": "generateFrameworkInvoicePDF",
                 "parameters": [
                     {
                         "type": "integer",
@@ -613,6 +621,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "Mark invoice as paid",
+                "operationId": "markFrameworkInvoiceAsPaid",
                 "parameters": [
                     {
                         "type": "integer",
@@ -690,6 +699,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "Mark invoice as paid",
+                "operationId": "payFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -778,6 +788,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "Send payment reminder",
+                "operationId": "remindFrameworkInvoice",
                 "parameters": [
                     {
                         "type": "integer",
@@ -849,6 +860,7 @@ const docTemplate = `{
                     "Invoices"
                 ],
                 "summary": "Mark invoice as sent",
+                "operationId": "markFrameworkInvoiceAsSent",
                 "parameters": [
                     {
                         "type": "integer",

@@ -94,6 +94,29 @@ func (r *GormBookingRepo) GetCalendarWeeklyAvailability(ctx context.Context, cal
 	return row.WeeklyAvailability, nil
 }
 
+func (r *GormBookingRepo) GetTenantWorkingTime(ctx context.Context, tenantID uint) ([]byte, error) {
+	var row struct {
+		Data []byte `gorm:"column:data"`
+	}
+	if err := r.db.Table("settings").
+		Select("data").
+		Where("tenant_id = ? AND domain = ? AND key = ?", tenantID, "working_time", "schedule").
+		Take(&row).Error; err != nil {
+		return nil, err
+	}
+	return row.Data, nil
+}
+
+func (r *GormBookingRepo) GetHolidayDates(ctx context.Context, calendarID, tenantID uint, start, end time.Time) ([]HolidayDateRow, error) {
+	var rows []HolidayDateRow
+	err := r.db.Table("calendar_entries").
+		Select("type, start_time, end_time").
+		Where("calendar_id = ? AND tenant_id = ? AND type IN (?, ?) AND deleted_at IS NULL", calendarID, tenantID, "public_holiday", "school_holiday").
+		Where("start_time <= ? AND (end_time >= ? OR end_time IS NULL)", end, start).
+		Find(&rows).Error
+	return rows, err
+}
+
 func (r *GormBookingRepo) GetCalendarEntries(ctx context.Context, calendarID, tenantID uint, start, end time.Time) ([]CalendarEntryRow, error) {
 	var rows []CalendarEntryRow
 	query := r.db.Table("calendar_entries").Select("id, calendar_id, tenant_id, start_time, end_time, series_id, position_in_series").Where("calendar_id = ? AND tenant_id = ? AND start_time >= ? AND start_time <= ? AND deleted_at IS NULL", calendarID, tenantID, start, end)

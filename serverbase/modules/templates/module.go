@@ -3,9 +3,12 @@ package templates
 // Package templates provides a lightweight templates module used by tests and
 // optionally by apps that want an in-process templates provider.
 import (
+	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"html/template"
 	"log"
 	"net/http"
 	"os"
@@ -14,6 +17,7 @@ import (
 	"strings"
 	"time"
 
+	baseAPI "github.com/AgileExecutives/ae-framework/serverbase/api"
 	"github.com/AgileExecutives/ae-framework/serverbase/module"
 	templatedocs "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/docs"
 	templateentities "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/entities"
@@ -144,6 +148,86 @@ func registerTemplatesForTenant(ctx core.ModuleContext, tenantID uint) error {
 
 func strPtr(s string) *string { return &s }
 
+func normalizePreviewData(data map[string]interface{}) map[string]interface{} {
+	if data == nil {
+		data = map[string]interface{}{}
+	}
+	defaults := map[string]interface{}{
+		"AppName":         "Unburdy",
+		"CompanyName":     "Unburdy",
+		"CompanyAddress":  "",
+		"SupportEmail":    "support@unburdy.de",
+		"ClientName":      "Max Mustermann",
+		"AppointmentDate": "21.11.2026",
+		"TimeFrom":        "10:00",
+		"TimeTo":          "11:00",
+		"Title":           "Termin",
+		"Description":     "",
+		"Duration":        60,
+		"Location":        "",
+		"Type":            "Termin",
+	}
+	for key, value := range defaults {
+		if data[key] == nil {
+			data[key] = value
+		}
+	}
+
+	customData, ok := data["CustomData"].(map[string]interface{})
+	if !ok || customData == nil {
+		customData = map[string]interface{}{}
+		data["CustomData"] = customData
+	}
+	customDefaults := map[string]interface{}{
+		"ClientName":       "Max Mustermann",
+		"IsSeries":         false,
+		"AppointmentCount": 1,
+		"Appointments":     []interface{}{map[string]interface{}{"Date": "21.11.2026", "TimeFrom": "10:00", "TimeTo": "11:00"}},
+		"AppointmentDate":  "21.11.2026",
+		"TimeFrom":         "10:00",
+		"TimeTo":           "11:00",
+		"Title":            "Termin",
+		"Description":      "",
+		"Duration":         60,
+		"Location":         "",
+		"Type":             "Termin",
+	}
+	for key, value := range customDefaults {
+		if customData[key] == nil {
+			customData[key] = value
+		}
+	}
+	organization, ok := data["organization"].(map[string]interface{})
+	if !ok || organization == nil {
+		organization = map[string]interface{}{}
+		data["organization"] = organization
+	}
+	if organization["bank_account"] == nil {
+		organization["bank_account"] = map[string]interface{}{
+			"owner": "",
+			"bank":  "",
+			"iban":  "",
+			"bic":   "",
+		}
+	} else if bankAccount, ok := organization["bank_account"].(map[string]interface{}); ok {
+		for _, key := range []string{"owner", "bank", "iban", "bic"} {
+			if bankAccount[key] == nil {
+				bankAccount[key] = ""
+			}
+		}
+	}
+
+	for _, key := range []string{"client", "cost_provider", "totals"} {
+		if _, ok := data[key].(map[string]interface{}); !ok {
+			data[key] = map[string]interface{}{}
+		}
+	}
+	if _, ok := data["invoice_items"].([]interface{}); !ok {
+		data["invoice_items"] = []interface{}{}
+	}
+	return data
+}
+
 // formatValue returns a string representation for common scalar types.
 func formatValue(v interface{}) string {
 	switch val := v.(type) {
@@ -240,6 +324,18 @@ func renderTemplateString(content string, payload map[string]interface{}, dataMa
 	return rendered
 }
 
+func renderGoTemplateString(content string, data interface{}) (string, error) {
+	tmpl, err := template.New("template").Option("missingkey=zero").Parse(content)
+	if err != nil {
+		return "", err
+	}
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, data); err != nil {
+		return "", err
+	}
+	return buf.String(), nil
+}
+
 // readStorageKey attempts to read a StorageKey path. It tries the provided
 // path, and if it isn't readable, also attempts to resolve it relative to common
 // locations (repo root, templates directory, etc.). This helps tests that store
@@ -252,6 +348,11 @@ func readStorageKey(pathKey string) (string, error) {
 	candidates := []string{
 		pathKey,                             // Try as-is first (might be absolute or relative to cwd)
 		filepath.Join("templates", pathKey), // Try under templates/ subdirectory
+		filepath.Join("startupseed", "email_templates", filepath.Base(pathKey)),
+		filepath.Join("..", "backend", "startupseed", "email_templates", filepath.Base(pathKey)),
+		filepath.Join("..", "..", "server-test", "templates", filepath.Base(pathKey)),
+		filepath.Join("..", "server-test", "templates", filepath.Base(pathKey)),
+		filepath.Join("server-test", "templates", filepath.Base(pathKey)),
 		filepath.Join("..", "server-test", pathKey), // Try from parent dir
 		filepath.Join("..", pathKey),                // Try from parent dir directly
 	}
@@ -278,7 +379,7 @@ func (p *templateServiceProvider) ServiceInterface() interface{} {
 }
 
 func (p *templateServiceProvider) Factory(ctx core.ModuleContext) (interface{}, error) {
-	svc := services.NewTemplateService()
+	svc := services.NewTemplateService(ctx.DB)
 	return svc, nil
 }
 
@@ -304,7 +405,7 @@ func (r *templatesRouteProvider) GetMiddleware() []gin.HandlerFunc { return nil 
 func (r *templatesRouteProvider) GetSwaggerTags() []string         { return []string{"templates"} }
 
 func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx core.ModuleContext) {
-	svc := services.NewTemplateService()
+	svc := services.NewTemplateService(ctx.DB)
 
 	// DB-backed templates routes
 	templates := router.Group("/templates")
@@ -402,14 +503,75 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		c.JSON(http.StatusOK, models.SuccessResponse("rendered", gin.H{"content": rendered}))
 	})
 
+	templates.POST("/preview", func(c *gin.Context) {
+		var payload struct {
+			Content string                 `json:"content"`
+			Data    map[string]interface{} `json:"data"`
+		}
+		if err := c.ShouldBindJSON(&payload); err != nil {
+			c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("invalid json", "request body invalid"))
+			return
+		}
+		payload.Data = normalizePreviewData(payload.Data)
+		if ctx.DB != nil {
+			tenantID := templateTenantID(c)
+			type organizationLogoRow struct {
+				Logo                 []byte `gorm:"column:logo"`
+				LogoContentType      string `gorm:"column:logo_content_type"`
+				LogoPrint            []byte `gorm:"column:logo_print"`
+				LogoPrintContentType string `gorm:"column:logo_print_content_type"`
+			}
+			var organization organizationLogoRow
+			if err := ctx.DB.Table("organizations").
+				Select("logo, logo_content_type, logo_print, logo_print_content_type").
+				Where("tenant_id = ?", tenantID).
+				Order("id ASC").
+				Take(&organization).Error; err == nil {
+				content := organization.LogoPrint
+				contentType := organization.LogoPrintContentType
+				if len(content) == 0 {
+					content = organization.Logo
+					contentType = organization.LogoContentType
+				}
+				if len(content) > 0 {
+					if contentType == "" {
+						contentType = "image/png"
+					}
+					base64Data := base64.StdEncoding.EncodeToString(content)
+					payload.Data["logo"] = map[string]interface{}{
+						"url":          template.URL("data:" + contentType + ";base64," + base64Data),
+						"base64":       base64Data,
+						"content_type": contentType,
+					}
+				}
+			}
+		}
+		if strings.TrimSpace(payload.Content) == "" {
+			c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("content required", "content missing"))
+			return
+		}
+		tmpl, err := template.New("preview").Option("missingkey=zero").Parse(payload.Content)
+		if err != nil {
+			c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("template parse error", err.Error()))
+			return
+		}
+		var buf bytes.Buffer
+		if err := tmpl.Execute(&buf, payload.Data); err != nil {
+			c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("template render error", err.Error()))
+			return
+		}
+		c.JSON(http.StatusOK, models.SuccessResponse("rendered", gin.H{"content": buf.String()}))
+	})
+
 	templates.GET("", func(c *gin.Context) {
 		db := ctx.DB
 		if db == nil {
 			c.JSON(http.StatusInternalServerError, models.ErrorResponseFunc("no db", "database not available"))
 			return
 		}
+		tenantID := templateTenantID(c)
 		var items []templateentities.Template
-		q := db.Model(&templateentities.Template{})
+		q := db.Model(&templateentities.Template{}).Where("tenant_id = ?", tenantID)
 		if ttype := c.Query("template_type"); ttype != "" {
 			q = q.Where("LOWER(template_type) = ?", strings.ToLower(ttype))
 		}
@@ -434,8 +596,9 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 			c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("invalid json", "request body invalid"))
 			return
 		}
+		tenantID := templateTenantID(c)
 		t := templateentities.Template{
-			TenantID:     1,
+			TenantID:     tenantID,
 			Module:       "user",
 			TemplateType: "email",
 			Channel:      templateentities.ChannelEmail,
@@ -504,7 +667,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		ttype := c.Query("template_type")
 		channel := c.Query("channel")
 		var t templateentities.Template
-		q := db.Where("is_default = ?", true)
+		q := db.Where("tenant_id = ? AND is_default = ?", templateTenantID(c), true)
 		if ttype != "" {
 			q = q.Where("template_type = ?", ttype)
 		}
@@ -527,11 +690,38 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		var id uint
 		fmt.Sscanf(c.Param("id"), "%d", &id)
 		var t templateentities.Template
-		if err := db.First(&t, id).Error; err != nil {
+		if err := db.Where("id = ? AND tenant_id = ?", id, templateTenantID(c)).First(&t).Error; err != nil {
 			c.JSON(http.StatusNotFound, models.ErrorResponseFunc("template not found", "no template with that id"))
 			return
 		}
 		c.JSON(http.StatusOK, models.SuccessResponse("retrieved", t))
+	})
+
+	templates.GET("/:id/content", func(c *gin.Context) {
+		db := ctx.DB
+		if db == nil {
+			c.JSON(http.StatusInternalServerError, models.ErrorResponseFunc("no db", "database not available"))
+			return
+		}
+		var id uint
+		fmt.Sscanf(c.Param("id"), "%d", &id)
+		var t templateentities.Template
+		if err := db.Where("id = ? AND tenant_id = ?", id, templateTenantID(c)).First(&t).Error; err != nil {
+			c.JSON(http.StatusNotFound, models.ErrorResponseFunc("template not found", "no template with that id"))
+			return
+		}
+		content := ""
+		if t.StorageKey != "" {
+			if b, err := readStorageKey(t.StorageKey); err == nil {
+				content = b
+			}
+		}
+		tCopy := t
+		tCopy.SampleData = t.SampleData
+		c.JSON(http.StatusOK, models.SuccessResponse("template content", gin.H{
+			"template": tCopy,
+			"content":  content,
+		}))
 	})
 
 	templates.PUT("/:id", func(c *gin.Context) {
@@ -548,7 +738,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 			return
 		}
 		var t templateentities.Template
-		if err := db.First(&t, id).Error; err != nil {
+		if err := db.Where("id = ? AND tenant_id = ?", id, templateTenantID(c)).First(&t).Error; err != nil {
 			c.JSON(http.StatusNotFound, models.ErrorResponseFunc("template not found", "no template with that id"))
 			return
 		}
@@ -572,6 +762,16 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		if v, ok := payload["sample_data"]; ok {
 			if bs, err := json.Marshal(v); err == nil {
 				t.SampleData = datatypes.JSON(bs)
+			}
+		}
+		if v, ok := payload["content"].(string); ok {
+			if strings.TrimSpace(v) != "" {
+				dir := "server-test/templates"
+				_ = os.MkdirAll(dir, 0o755)
+				fname := fmt.Sprintf("%s/template_%d.html", dir, time.Now().UnixNano())
+				if err := os.WriteFile(fname, []byte(v), 0o644); err == nil {
+					t.StorageKey = fname
+				}
 			}
 		}
 		if err := db.Save(&t).Error; err != nil {
@@ -598,8 +798,8 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		}
 		var content string
 		if t.StorageKey != "" {
-			if b, err := os.ReadFile(t.StorageKey); err == nil {
-				content = string(b)
+			if b, err := readStorageKey(t.StorageKey); err == nil {
+				content = b
 			}
 		}
 		dataMap := map[string]string{}
@@ -609,9 +809,21 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 			}
 		}
 		if content != "" {
-			rendered := renderTemplateString(content, payload, dataMap)
+			renderData := payload
+			if data, ok := payload["data"].(map[string]interface{}); ok {
+				renderData = data
+			}
+			rendered, err := renderGoTemplateString(content, renderData)
+			if err != nil {
+				c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("template render error", err.Error()))
+				return
+			}
 			if t.Subject != nil {
-				subj := renderTemplateString(*t.Subject, payload, dataMap)
+				subj, err := renderGoTemplateString(*t.Subject, renderData)
+				if err != nil {
+					c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("subject render error", err.Error()))
+					return
+				}
 				c.JSON(http.StatusOK, models.SuccessResponse("rendered", gin.H{"content": rendered, "subject": subj}))
 				return
 			}
@@ -619,7 +831,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 			return
 		}
 		// Fallback
-		if html, err := svc.RenderTemplate(c.Request.Context(), 1, id, payload["data"]); err == nil {
+		if html, err := svc.RenderTemplate(c.Request.Context(), templateTenantID(c), id, payload["data"]); err == nil {
 			c.JSON(http.StatusOK, models.SuccessResponse("rendered", gin.H{"content": html}))
 			return
 		}
@@ -720,25 +932,38 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 	templates.POST("/contracts/:key/validate", func(c *gin.Context) {
 		key := c.Param("key")
 		var payload map[string]interface{}
-		_ = c.ShouldBindJSON(&payload)
-		if key == "welcome" {
-			errs := []string{}
-			if _, ok := payload["FirstName"]; !ok {
-				errs = append(errs, "FirstName is required")
-			}
-			if _, ok := payload["LastName"]; !ok {
-				errs = append(errs, "LastName is required")
-			}
-			valid := len(errs) == 0
-			c.JSON(http.StatusOK, models.SuccessResponse("validated", gin.H{"valid": valid, "errors": errs}))
+		if err := c.ShouldBindJSON(&payload); err != nil {
+			c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("invalid json", err.Error()))
 			return
 		}
-		if key == "invoice" {
-			c.JSON(http.StatusOK, models.SuccessResponse("validated", gin.H{"valid": true, "errors": []interface{}{}}))
-			return
+		var contract templateentities.TemplateContract
+		valid, errs := true, []string{}
+		if ctx.DB != nil {
+			if err := ctx.DB.Where("tenant_id = ? AND template_key = ?", templateTenantID(c), key).First(&contract).Error; err == nil {
+				valid, errs = validateContractJSON(contract.VariableSchema, payload)
+			} else {
+				valid, errs = validateContractForKey(key, payload)
+			}
 		}
-		c.JSON(http.StatusOK, models.SuccessResponse("validated", gin.H{"valid": true, "errors": []interface{}{}}))
+		c.JSON(http.StatusOK, models.SuccessResponse("validated", gin.H{"valid": valid, "errors": errs}))
 	})
+}
+
+func templateTenantID(c *gin.Context) uint {
+	if tenantID, err := baseAPI.GetTenantID(c); err == nil {
+		return tenantID
+	}
+	if tenantID, exists := c.Get("tenant_id"); exists {
+		switch value := tenantID.(type) {
+		case uint:
+			return value
+		case float64:
+			return uint(value)
+		case int:
+			return uint(value)
+		}
+	}
+	return 1
 }
 
 func writeContractByKey(c *gin.Context, key string) {
@@ -750,7 +975,32 @@ func writeContractByKey(c *gin.Context, key string) {
 	case "password_reset":
 		c.JSON(http.StatusOK, models.SuccessResponse("contract", gin.H{"template_key": "password_reset", "variable_schema": gin.H{"type": "object"}}))
 	case "invoice":
-		c.JSON(http.StatusOK, models.SuccessResponse("contract", gin.H{"template_key": "invoice", "variable_schema": gin.H{"type": "object", "properties": gin.H{"Customer": gin.H{}, "InvoiceData": gin.H{}}}}))
+		schema := gin.H{
+			"type":     "object",
+			"required": []string{"invoice_number", "invoice_date", "organization", "client", "cost_provider", "invoice_items", "totals"},
+			"properties": gin.H{
+				"invoice_number": gin.H{"type": "string"},
+				"invoice_date":   gin.H{"type": "string"},
+				"organization":   gin.H{"type": "object"},
+				"client":         gin.H{"type": "object"},
+				"cost_provider":  gin.H{"type": "object"},
+				"invoice_items":  gin.H{"type": "array"},
+				"totals":         gin.H{"type": "object"},
+			},
+		}
+		c.JSON(http.StatusOK, models.SuccessResponse("contract", gin.H{
+			"template_key":    "invoice",
+			"variable_schema": schema,
+			"default_sample_data": gin.H{
+				"invoice_number": "INV-2026-001",
+				"invoice_date":   "21.11.2026",
+				"organization":   gin.H{"name": "Praxis Mustermann", "street_address": "Therapieweg 5"},
+				"client":         gin.H{"first_name": "Max", "last_name": "Mustermann"},
+				"cost_provider":  gin.H{"organization": "Jugendamt Musterstadt"},
+				"invoice_items":  []interface{}{gin.H{"description": "Therapiesitzung", "number_units": 1, "total_amount": 150}},
+				"totals":         gin.H{"net_total": 150, "tax_amount": 28.5, "gross_total": 178.5},
+			},
+		}))
 	default:
 		c.JSON(http.StatusNotFound, models.ErrorResponseFunc("contract not found", "no contract with that key"))
 	}
@@ -758,6 +1008,98 @@ func writeContractByKey(c *gin.Context, key string) {
 
 // validateContractForKey performs simple, test-focused validation for known
 // template keys. Returns (valid, errors).
+func validateContractJSON(schema datatypes.JSON, payload map[string]interface{}) (bool, []string) {
+	var parsed map[string]interface{}
+	if err := json.Unmarshal(schema, &parsed); err != nil {
+		return true, nil
+	}
+	errors := validateJSONSchemaValue(parsed, payload, "")
+	return len(errors) == 0, errors
+}
+
+func validateJSONSchemaValue(schema map[string]interface{}, value interface{}, path string) []string {
+	errors := []string{}
+	if required, ok := schema["required"].([]interface{}); ok {
+		obj, isObject := value.(map[string]interface{})
+		if isObject {
+			for _, field := range required {
+				name, _ := field.(string)
+				if name == "" {
+					continue
+				}
+				fieldPath := name
+				if path != "" {
+					fieldPath = path + "." + name
+				}
+				if _, exists := obj[name]; !exists {
+					errors = append(errors, fieldPath+" is required")
+				}
+			}
+		}
+	}
+	if requiredStrings, ok := schema["required"].([]string); ok {
+		obj, isObject := value.(map[string]interface{})
+		if isObject {
+			for _, name := range requiredStrings {
+				fieldPath := name
+				if path != "" {
+					fieldPath = path + "." + name
+				}
+				if _, exists := obj[name]; !exists {
+					errors = append(errors, fieldPath+" is required")
+				}
+			}
+		}
+	}
+
+	expectedType, _ := schema["type"].(string)
+	switch expectedType {
+	case "object":
+		obj, ok := value.(map[string]interface{})
+		if !ok {
+			errors = append(errors, pathLabel(path)+" must be an object")
+			return errors
+		}
+		if properties, ok := schema["properties"].(map[string]interface{}); ok {
+			for name, rawProperty := range properties {
+				child, exists := obj[name]
+				if !exists {
+					continue
+				}
+				if propertySchema, ok := rawProperty.(map[string]interface{}); ok {
+					childPath := name
+					if path != "" {
+						childPath = path + "." + name
+					}
+					errors = append(errors, validateJSONSchemaValue(propertySchema, child, childPath)...)
+				}
+			}
+		}
+	case "array":
+		if _, ok := value.([]interface{}); !ok {
+			errors = append(errors, pathLabel(path)+" must be an array")
+		}
+	case "string":
+		if _, ok := value.(string); !ok {
+			errors = append(errors, pathLabel(path)+" must be a string")
+		}
+	case "number", "integer":
+		switch value.(type) {
+		case float64, float32, int, int32, int64, json.Number:
+		default:
+			errors = append(errors, pathLabel(path)+" must be a number")
+		}
+	}
+	return errors
+}
+
+func pathLabel(path string) string {
+	if path == "" {
+		return "value"
+	}
+	return path
+}
+
 func validateContractForKey(key string, payload map[string]interface{}) (bool, []string) {
 	log.Printf("templates: validateContractForKey key=%s payload_keys=%v", key, func() []string {
 		ks := []string{}

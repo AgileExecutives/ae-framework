@@ -21,7 +21,15 @@ type BookingRepo interface {
 	IsTokenBlacklisted(ctx context.Context, tokenID string) (bool, error)
 	// Calendar helpers
 	GetCalendarWeeklyAvailability(ctx context.Context, calendarID, tenantID uint) ([]byte, error)
+	GetTenantWorkingTime(ctx context.Context, tenantID uint) ([]byte, error)
+	GetHolidayDates(ctx context.Context, calendarID, tenantID uint, start, end time.Time) ([]HolidayDateRow, error)
 	GetCalendarEntries(ctx context.Context, calendarID, tenantID uint, start, end time.Time) ([]CalendarEntryRow, error)
+}
+
+type HolidayDateRow struct {
+	Type      string
+	StartTime *time.Time
+	EndTime   *time.Time
 }
 
 // CalendarEntryRow is a lightweight row representation for calendar entries used by services

@@ -16,8 +16,16 @@ type InMemoryBookingRepo struct {
 	// simple blacklist store: tokenID -> expiry
 	blacklist map[string]time.Time
 	// in-memory calendar availability and entries for tests
-	calendars map[uint][]byte
-	entries   []struct {
+	calendars   map[uint][]byte
+	workingTime map[uint][]byte
+	holidays    []struct {
+		CalendarID uint
+		TenantID   uint
+		Type       string
+		StartTime  *time.Time
+		EndTime    *time.Time
+	}
+	entries []struct {
 		ID               uint
 		CalendarID       uint
 		TenantID         uint
@@ -29,7 +37,13 @@ type InMemoryBookingRepo struct {
 }
 
 func NewInMemoryBookingRepo() *InMemoryBookingRepo {
-	return &InMemoryBookingRepo{configs: make(map[uint]*entities.BookingTemplate), blacklist: make(map[string]time.Time), calendars: make(map[uint][]byte), entries: make([]struct {
+	return &InMemoryBookingRepo{configs: make(map[uint]*entities.BookingTemplate), blacklist: make(map[string]time.Time), calendars: make(map[uint][]byte), workingTime: make(map[uint][]byte), holidays: make([]struct {
+		CalendarID uint
+		TenantID   uint
+		Type       string
+		StartTime  *time.Time
+		EndTime    *time.Time
+	}, 0), entries: make([]struct {
 		ID               uint
 		CalendarID       uint
 		TenantID         uint
@@ -158,6 +172,52 @@ func (r *InMemoryBookingRepo) GetCalendarWeeklyAvailability(ctx context.Context,
 		return b, nil
 	}
 	return nil, nil
+}
+
+func (r *InMemoryBookingRepo) GetTenantWorkingTime(ctx context.Context, tenantID uint) ([]byte, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if b, ok := r.workingTime[tenantID]; ok {
+		return b, nil
+	}
+	return nil, nil
+}
+
+func (r *InMemoryBookingRepo) SetTenantWorkingTime(tenantID uint, data []byte) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.workingTime[tenantID] = data
+}
+
+func (r *InMemoryBookingRepo) GetHolidayDates(ctx context.Context, calendarID, tenantID uint, start, end time.Time) ([]HolidayDateRow, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var rows []HolidayDateRow
+	for _, holiday := range r.holidays {
+		if holiday.CalendarID != calendarID || holiday.TenantID != tenantID || holiday.StartTime == nil {
+			continue
+		}
+		holidayEnd := holiday.EndTime
+		if holidayEnd == nil {
+			holidayEnd = holiday.StartTime
+		}
+		if !holiday.StartTime.After(end) && !holidayEnd.Before(start) {
+			rows = append(rows, HolidayDateRow{Type: holiday.Type, StartTime: holiday.StartTime, EndTime: holidayEnd})
+		}
+	}
+	return rows, nil
+}
+
+func (r *InMemoryBookingRepo) SetHoliday(calendarID, tenantID uint, holidayType string, startTime, endTime *time.Time) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.holidays = append(r.holidays, struct {
+		CalendarID uint
+		TenantID   uint
+		Type       string
+		StartTime  *time.Time
+		EndTime    *time.Time
+	}{CalendarID: calendarID, TenantID: tenantID, Type: holidayType, StartTime: startTime, EndTime: endTime})
 }
 
 func (r *InMemoryBookingRepo) GetCalendarEntries(ctx context.Context, calendarID, tenantID uint, start, end time.Time) ([]CalendarEntryRow, error) {

@@ -301,6 +301,7 @@ paths:
       consumes:
       - application/json
       description: Generate a PDF invoice document using predefined templates
+      operationId: generateFrameworkInvoiceDocumentPDF
       parameters:
       - description: Invoice ID
         in: path

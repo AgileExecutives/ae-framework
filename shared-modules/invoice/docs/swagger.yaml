@@ -278,6 +278,7 @@ paths:
   /invoices:
     get:
       description: Get a paginated list of invoices with optional filters
+      operationId: getFrameworkInvoices
       parameters:
       - description: Filter by organization ID
         in: query
@@ -338,6 +339,7 @@ paths:
       consumes:
       - application/json
       description: Create a new invoice with line items
+      operationId: createFrameworkInvoice
       parameters:
       - description: Invoice data
         in: body
@@ -378,6 +380,7 @@ paths:
   /invoices/{id}:
     delete:
       description: Soft delete an invoice by ID
+      operationId: deleteFrameworkInvoice
       parameters:
       - description: Invoice ID
         in: path
@@ -417,6 +420,7 @@ paths:
       - Invoices
     get:
       description: Retrieve a single invoice by its ID
+      operationId: getFrameworkInvoice
       parameters:
       - description: Invoice ID
         in: path
@@ -457,6 +461,7 @@ paths:
       consumes:
       - application/json
       description: Update an existing invoice's details
+      operationId: updateFrameworkInvoice
       parameters:
       - description: Invoice ID
         in: path
@@ -504,6 +509,7 @@ paths:
       consumes:
       - application/json
       description: Cancel an invoice with optional reason
+      operationId: cancelFrameworkInvoice
       parameters:
       - description: Invoice ID
         in: path
@@ -559,6 +565,7 @@ paths:
     post:
       description: Finalize a draft invoice by generating invoice number and changing
         status
+      operationId: finalizeFrameworkInvoice
       parameters:
       - description: Invoice ID
         in: path
@@ -607,6 +614,7 @@ paths:
       consumes:
       - application/json
       description: Generate and store a PDF document for an invoice
+      operationId: generateFrameworkInvoicePDF
       parameters:
       - description: Invoice ID
         in: path
@@ -657,6 +665,7 @@ paths:
       consumes:
       - application/json
       description: Mark an invoice as paid with payment date
+      operationId: markFrameworkInvoiceAsPaid
       parameters:
       - description: Invoice ID
         in: path
@@ -707,6 +716,7 @@ paths:
       consumes:
       - application/json
       description: Record payment for an invoice
+      operationId: payFrameworkInvoice
       parameters:
       - description: Invoice ID
         in: path
@@ -764,6 +774,7 @@ paths:
   /invoices/{id}/remind:
     post:
       description: Send a payment reminder for an overdue or sent invoice
+      operationId: remindFrameworkInvoice
       parameters:
       - description: Invoice ID
         in: path
@@ -810,6 +821,7 @@ paths:
   /invoices/{id}/send:
     post:
       description: Mark a finalized invoice as sent (e.g., after emailing to customer)
+      operationId: markFrameworkInvoiceAsSent
       parameters:
       - description: Invoice ID
         in: path

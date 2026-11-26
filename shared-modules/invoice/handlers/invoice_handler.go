@@ -44,6 +44,7 @@ func getTenantID(c *gin.Context) (uint, error) {
 // @Failure 400 {object} map[string]string
 // @Failure 401 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @ID createFrameworkInvoice
 // @Router /invoices [post]
 // @Security BearerAuth
 func (h *InvoiceHandler) CreateInvoice(c *gin.Context) {
@@ -89,6 +90,7 @@ func (h *InvoiceHandler) CreateInvoice(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 401 {object} map[string]string
 // @Failure 404 {object} map[string]string
+// @ID getFrameworkInvoice
 // @Router /invoices/{id} [get]
 // @Security BearerAuth
 func (h *InvoiceHandler) GetInvoice(c *gin.Context) {
@@ -126,6 +128,7 @@ func (h *InvoiceHandler) GetInvoice(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 401 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @ID getFrameworkInvoices
 // @Router /invoices [get]
 // @Security BearerAuth
 func (h *InvoiceHandler) ListInvoices(c *gin.Context) {
@@ -192,6 +195,7 @@ func (h *InvoiceHandler) ListInvoices(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 401 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @ID updateFrameworkInvoice
 // @Router /invoices/{id} [put]
 // @Security BearerAuth
 func (h *InvoiceHandler) UpdateInvoice(c *gin.Context) {
@@ -232,6 +236,7 @@ func (h *InvoiceHandler) UpdateInvoice(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 401 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @ID deleteFrameworkInvoice
 // @Router /invoices/{id} [delete]
 // @Security BearerAuth
 func (h *InvoiceHandler) DeleteInvoice(c *gin.Context) {
@@ -267,6 +272,7 @@ func (h *InvoiceHandler) DeleteInvoice(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 401 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @ID markFrameworkInvoiceAsPaid
 // @Router /invoices/{id}/mark-paid [post]
 // @Security BearerAuth
 func (h *InvoiceHandler) MarkAsPaid(c *gin.Context) {

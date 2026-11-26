@@ -1,14 +1,15 @@
 package services
 
 import (
+	"bytes"
+	"context"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
-
-	"context"
 
 	templateentities "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/entities"
 	"gorm.io/datatypes"
@@ -22,22 +23,134 @@ type Template struct {
 }
 
 // TemplateService provides template rendering and retrieval.
-type TemplateService struct{}
+type TemplateService struct {
+	db *gorm.DB
+}
 
-func NewTemplateService() *TemplateService { return &TemplateService{} }
+func NewTemplateService(args ...interface{}) *TemplateService {
+	s := &TemplateService{}
+	for _, arg := range args {
+		if db, ok := arg.(*gorm.DB); ok {
+			s.db = db
+		}
+	}
+	return s
+}
 
 func (s *TemplateService) RenderTemplate(ctx context.Context, tenantID uint, templateID uint, data interface{}) (string, error) {
-	// minimal renderer: return placeholder HTML
-	return "<html><body>Rendered</body></html>", nil
+	if s.db == nil {
+		return "", fmt.Errorf("template service database is not configured")
+	}
+	var record templateentities.Template
+	if err := s.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", templateID, tenantID).First(&record).Error; err != nil {
+		return "", fmt.Errorf("template not found: %w", err)
+	}
+	content := ""
+	if record.StorageKey != "" {
+		candidates := []string{
+			record.StorageKey,
+			filepath.Join("startupseed", "email_templates", filepath.Base(record.StorageKey)),
+			filepath.Join("..", "backend", "startupseed", "email_templates", filepath.Base(record.StorageKey)),
+			filepath.Join("..", "..", "server-test", "templates", filepath.Base(record.StorageKey)),
+			filepath.Join("..", "server-test", "templates", filepath.Base(record.StorageKey)),
+			filepath.Join("server-test", "templates", filepath.Base(record.StorageKey)),
+		}
+		for _, candidate := range candidates {
+			if b, err := os.ReadFile(candidate); err == nil {
+				content = string(b)
+				break
+			}
+		}
+	}
+	if strings.TrimSpace(content) == "" {
+		return "", fmt.Errorf("template content is empty")
+	}
+	tmpl, err := template.New(record.Name).Option("missingkey=zero").Parse(content)
+	if err != nil {
+		return "", fmt.Errorf("parse template: %w", err)
+	}
+	var buf bytes.Buffer
+	if err := tmpl.Execute(&buf, data); err != nil {
+		return "", fmt.Errorf("render template: %w", err)
+	}
+	rendered := buf.String()
+	if record.Channel == templateentities.ChannelEmail {
+		logoCID := ""
+		switch value := data.(type) {
+		case map[string]interface{}:
+			if logo, ok := value["Logo"].(map[string]interface{}); ok {
+				logoCID, _ = logo["cid_url"].(string)
+			}
+		}
+		if logoCID != "" && !strings.Contains(rendered, "cid:organization-logo") {
+			logoHTML := fmt.Sprintf(`<div style="text-align:center;margin-bottom:16px"><img src="%s" alt="Organization logo" style="max-width:200px;max-height:80px;object-fit:contain"></div>`, logoCID)
+			if index := strings.Index(strings.ToLower(rendered), "<body"); index >= 0 {
+				bodyEnd := strings.Index(rendered[index:], ">")
+				if bodyEnd >= 0 {
+					insertAt := index + bodyEnd + 1
+					rendered = rendered[:insertAt] + logoHTML + rendered[insertAt:]
+				}
+			} else {
+				rendered = logoHTML + rendered
+			}
+		}
+	}
+	return rendered, nil
 }
 
 func (s *TemplateService) GetTemplate(ctx context.Context, tenantID uint, templateID uint) (*Template, error) {
-	return &Template{ID: templateID, Name: "default"}, nil
+	if s.db == nil {
+		return nil, fmt.Errorf("template service database is not configured")
+	}
+	var record templateentities.Template
+	if err := s.db.WithContext(ctx).Where("id = ? AND tenant_id = ?", templateID, tenantID).First(&record).Error; err != nil {
+		return nil, err
+	}
+	return &Template{ID: record.ID, Name: record.Name}, nil
 }
 
-// ListTemplates returns available templates for a tenant.
-func (s *TemplateService) ListTemplates(ctx context.Context, tenantID uint) ([]*Template, error) {
-	return []*Template{}, nil
+// ListTemplates supports the legacy seed signature and the simple service call:
+// arguments may be organization, channel, templateType, active, page, pageSize.
+func (s *TemplateService) ListTemplates(ctx context.Context, tenantID uint, args ...interface{}) ([]templateentities.Template, int64, error) {
+	if s.db == nil {
+		return nil, 0, fmt.Errorf("template service database is not configured")
+	}
+	query := s.db.WithContext(ctx).Model(&templateentities.Template{}).Where("tenant_id = ?", tenantID)
+	if len(args) > 1 {
+		if channel, ok := args[1].(string); ok && channel != "" {
+			query = query.Where("LOWER(channel) = ?", strings.ToLower(channel))
+		}
+	}
+	if len(args) > 2 {
+		if templateType, ok := args[2].(string); ok && templateType != "" {
+			query = query.Where("LOWER(template_type) = ?", strings.ToLower(templateType))
+		}
+	}
+	if len(args) > 3 {
+		if active, ok := args[3].(*bool); ok && active != nil {
+			query = query.Where("is_active = ?", *active)
+		}
+	}
+	var count int64
+	if err := query.Count(&count).Error; err != nil {
+		return nil, 0, err
+	}
+	page, pageSize := 1, 100
+	if len(args) > 4 {
+		if value, ok := args[4].(int); ok && value > 0 {
+			page = value
+		}
+	}
+	if len(args) > 5 {
+		if value, ok := args[5].(int); ok && value > 0 {
+			pageSize = value
+		}
+	}
+	var templates []templateentities.Template
+	if err := query.Offset((page - 1) * pageSize).Limit(pageSize).Order("id ASC").Find(&templates).Error; err != nil {
+		return nil, 0, err
+	}
+	return templates, count, nil
 }
 
 // CreateTemplateRequest represents the payload used to create a new template
@@ -57,10 +170,44 @@ type CreateTemplateRequest struct {
 	IsDefault      bool
 }
 
-// CreateTemplate persists a new template. For tests we only need it to be a noop
-// that returns a simple Template with an ID.
-func (s *TemplateService) CreateTemplate(ctx context.Context, req *CreateTemplateRequest) (*Template, error) {
-	return &Template{ID: 1, Name: req.Name}, nil
+// CreateTemplate persists a template and its content.
+func (s *TemplateService) CreateTemplate(ctx context.Context, req *CreateTemplateRequest) (*templateentities.Template, error) {
+	if s.db == nil {
+		return nil, fmt.Errorf("template service database is not configured")
+	}
+
+	storageKey := ""
+	if strings.TrimSpace(req.Content) != "" {
+		dir := filepath.Join("server-test", "templates")
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, err
+		}
+		filename := filepath.Join(dir, fmt.Sprintf("template_%d.html", time.Now().UnixNano()))
+		if err := os.WriteFile(filename, []byte(req.Content), 0o644); err != nil {
+			return nil, err
+		}
+		storageKey = filename
+	}
+
+	record := templateentities.Template{
+		TenantID:       req.TenantID,
+		OrganizationID: req.OrganizationID,
+		Module:         req.Module,
+		TemplateKey:    req.TemplateKey,
+		Channel:        templateentities.Channel(strings.ToUpper(req.Channel)),
+		TemplateType:   req.TemplateType,
+		Name:           req.Name,
+		Description:    req.Description,
+		StorageKey:     storageKey,
+		Version:        1,
+		IsActive:       req.IsActive,
+		IsDefault:      req.IsDefault,
+		Subject:        req.Subject,
+	}
+	if err := s.db.WithContext(ctx).Create(&record).Error; err != nil {
+		return nil, err
+	}
+	return &record, nil
 }
 
 // CopyTemplatesFromTenant2Org2 copies default templates from tenant 2/org 2 to a new org.

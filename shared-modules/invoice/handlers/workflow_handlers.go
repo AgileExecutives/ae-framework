@@ -19,6 +19,7 @@ import (
 // @Failure 401 {object} map[string]string
 // @Failure 422 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @ID finalizeFrameworkInvoice
 // @Router /invoices/{id}/finalize [post]
 // @Security BearerAuth
 func (h *InvoiceHandler) FinalizeInvoice(c *gin.Context) {
@@ -78,6 +79,7 @@ func (h *InvoiceHandler) FinalizeInvoice(c *gin.Context) {
 // @Failure 401 {object} map[string]string
 // @Failure 403 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @ID markFrameworkInvoiceAsSent
 // @Router /invoices/{id}/send [post]
 // @Security BearerAuth
 func (h *InvoiceHandler) MarkInvoiceAsSent(c *gin.Context) {
@@ -123,6 +125,7 @@ func (h *InvoiceHandler) MarkInvoiceAsSent(c *gin.Context) {
 // @Failure 401 {object} map[string]string
 // @Failure 403 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @ID payFrameworkInvoice
 // @Router /invoices/{id}/pay [post]
 // @Security BearerAuth
 func (h *InvoiceHandler) MarkInvoiceAsPaid(c *gin.Context) {
@@ -187,6 +190,7 @@ func (h *InvoiceHandler) MarkInvoiceAsPaid(c *gin.Context) {
 // @Failure 401 {object} map[string]string
 // @Failure 403 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @ID remindFrameworkInvoice
 // @Router /invoices/{id}/remind [post]
 // @Security BearerAuth
 func (h *InvoiceHandler) SendInvoiceReminder(c *gin.Context) {
@@ -232,6 +236,7 @@ func (h *InvoiceHandler) SendInvoiceReminder(c *gin.Context) {
 // @Failure 401 {object} map[string]string
 // @Failure 403 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @ID cancelFrameworkInvoice
 // @Router /invoices/{id}/cancel [post]
 // @Security BearerAuth
 func (h *InvoiceHandler) CancelInvoice(c *gin.Context) {
@@ -282,6 +287,7 @@ func (h *InvoiceHandler) CancelInvoice(c *gin.Context) {
 // @Failure 400 {object} map[string]string
 // @Failure 401 {object} map[string]string
 // @Failure 500 {object} map[string]string
+// @ID generateFrameworkInvoicePDF
 // @Router /invoices/{id}/generate-pdf [post]
 // @Security BearerAuth
 func (h *InvoiceHandler) GenerateInvoicePDF(c *gin.Context) {

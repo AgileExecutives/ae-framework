@@ -3,6 +3,7 @@ package services
 import (
 	"bytes"
 	"crypto/tls"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -141,6 +142,46 @@ func (e *EmailService) SendEmail(to, subject, htmlBody, textBody string) error {
 	}
 	log.Printf("Email sent to %s with subject %q: %v", to, subject, result)
 	return result
+}
+
+type EmailAttachment struct {
+	ContentID   string
+	Filename    string
+	ContentType string
+	Data        []byte
+	Inline      bool
+}
+
+func (e *EmailService) SendEmailWithAttachments(to, subject, htmlBody, textBody string, attachments []EmailAttachment) error {
+	if len(attachments) == 0 {
+		return e.SendEmail(to, subject, htmlBody, textBody)
+	}
+	message := e.composeMessageWithAttachments(to, subject, htmlBody, textBody, attachments)
+	smtpHost := utils.GetEnv("SMTP_HOST", "")
+	if e.provider == ProviderMock || smtpHost == "" {
+		result := e.sendMock(to, subject, htmlBody, textBody)
+		if result != nil {
+			return result
+		}
+		return nil
+	}
+
+	smtpPort := utils.GetEnv("SMTP_PORT", "587")
+	smtpUser := utils.GetEnv("SMTP_USER", "")
+	smtpPassword := utils.GetEnv("SMTP_PASSWORD", "")
+	smtpFrom := utils.GetEnv("SMTP_FROM", smtpUser)
+	var auth smtp.Auth
+	if smtpUser != "" && smtpPassword != "" {
+		auth = smtp.PlainAuth("", smtpUser, smtpPassword, smtpHost)
+	}
+	addr := fmt.Sprintf("%s:%s", smtpHost, smtpPort)
+	if smtpPort == "465" {
+		return e.sendSMTPTLS(addr, auth, smtpFrom, []string{to}, []byte(message))
+	}
+	if smtpPort == "587" {
+		return e.sendSMTPSTARTTLS(addr, auth, smtpFrom, []string{to}, []byte(message))
+	}
+	return smtp.SendMail(addr, auth, smtpFrom, []string{to}, []byte(message))
 }
 
 // SendTemplateEmail sends an email using a predefined template
@@ -534,6 +575,59 @@ func (e *EmailService) extractLink(htmlBody string, keywords []string) string {
 }
 
 // composeMessage creates the full email message with headers
+func (e *EmailService) composeMessageWithAttachments(to, subject, htmlBody, textBody string, attachments []EmailAttachment) string {
+	fromEmail := utils.GetEnv("SMTP_FROM", "no-reply@unburdy.de")
+	fromName := utils.GetEnv("SMTP_FROM_NAME", "")
+	from := fromEmail
+	if fromName != "" {
+		from = fmt.Sprintf("%s <%s>", fromName, fromEmail)
+	}
+
+	var buf bytes.Buffer
+	buf.WriteString(fmt.Sprintf("From: %s\r\n", from))
+	buf.WriteString(fmt.Sprintf("To: %s\r\n", to))
+	buf.WriteString(fmt.Sprintf("Subject: %s\r\n", subject))
+	buf.WriteString("MIME-Version: 1.0\r\n")
+	buf.WriteString("Content-Type: multipart/related; boundary=\"email-logo-boundary\"\r\n\r\n")
+	buf.WriteString("--email-logo-boundary\r\n")
+	buf.WriteString("Content-Type: multipart/alternative; boundary=\"email-content-boundary\"\r\n\r\n")
+	buf.WriteString("--email-content-boundary\r\n")
+	buf.WriteString("Content-Type: text/plain; charset=\"utf-8\"\r\n")
+	buf.WriteString("Content-Transfer-Encoding: 8bit\r\n\r\n")
+	buf.WriteString(textBody)
+	buf.WriteString("\r\n--email-content-boundary\r\n")
+	buf.WriteString("Content-Type: text/html; charset=\"utf-8\"\r\n")
+	buf.WriteString("Content-Transfer-Encoding: 8bit\r\n\r\n")
+	buf.WriteString(htmlBody)
+	buf.WriteString("\r\n--email-content-boundary--\r\n")
+
+	for _, attachment := range attachments {
+		buf.WriteString("--email-logo-boundary\r\n")
+		contentType := attachment.ContentType
+		if contentType == "" {
+			contentType = "application/octet-stream"
+		}
+		buf.WriteString(fmt.Sprintf("Content-Type: %s\r\n", contentType))
+		buf.WriteString("Content-Transfer-Encoding: base64\r\n")
+		if attachment.ContentID != "" {
+			buf.WriteString(fmt.Sprintf("Content-ID: <%s>\r\n", attachment.ContentID))
+		}
+		if attachment.Inline {
+			buf.WriteString("Content-Disposition: inline")
+		} else {
+			buf.WriteString("Content-Disposition: attachment")
+		}
+		if attachment.Filename != "" {
+			buf.WriteString(fmt.Sprintf("; filename=\"%s\"", attachment.Filename))
+		}
+		buf.WriteString("\r\n\r\n")
+		buf.WriteString(base64.StdEncoding.EncodeToString(attachment.Data))
+		buf.WriteString("\r\n")
+	}
+	buf.WriteString("--email-logo-boundary--\r\n")
+	return buf.String()
+}
+
 func (e *EmailService) composeMessage(to, subject, htmlBody, textBody string) string {
 	fromEmail := utils.GetEnv("SMTP_FROM", "no-reply@unburdy.de")
 	fromName := utils.GetEnv("SMTP_FROM_NAME", "")

@@ -129,6 +129,7 @@ const docTemplate = `{
                     "PDFs"
                 ],
                 "summary": "Generate invoice PDF",
+                "operationId": "generateFrameworkInvoiceDocumentPDF",
                 "parameters": [
                     {
                         "type": "integer",

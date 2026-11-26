@@ -2,6 +2,7 @@ package integration
 
 import (
 	"context"
+	"net"
 	"net/http"
 	"os"
 	"os/exec"
@@ -19,6 +20,14 @@ func StartServer(t *testing.T) (serverDir string, cleanup func()) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
+	portCheck, err := net.Listen("tcp", "127.0.0.1:8080")
+	if err != nil {
+		t.Fatalf("integration test port 8080 is already in use: %v", err)
+	}
+	if err := portCheck.Close(); err != nil {
+		t.Fatalf("release integration test port 8080: %v", err)
+	}
+
 	// determine server-test dir relative to current working directory
 	cwd, err := os.Getwd()
 	if err != nil {
