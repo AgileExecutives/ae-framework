@@ -9,7 +9,6 @@ import (
 	tenantrepo "github.com/AgileExecutives/ae-framework/serverbase/modules/tenant/repo"
 	userrepo "github.com/AgileExecutives/ae-framework/serverbase/modules/user/repo"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
-	"github.com/AgileExecutives/ae-framework/serverbase/pkg/eventbus"
 )
 
 // AuthService provides authentication related services
@@ -25,6 +24,7 @@ type AuthService struct {
 	tokenRepo      userrepo.TokenBlacklistRepo
 	logger         core.Logger
 	tenantService  TenantCreator
+	eventBus       core.EventBus
 }
 
 // NewAuthServiceWithRepo creates an AuthService backed by module-local repos.
@@ -71,11 +71,15 @@ func (s *AuthService) SaveUser(ctx context.Context, u *models.User) error {
 	if err := s.userRepo.Save(ctx, u); err != nil {
 		return err
 	}
-	if isNew {
-		// publish user.created asynchronously
-		userIDStr := strconv.FormatUint(uint64(u.ID), 10)
-		tenantIDStr := strconv.FormatUint(uint64(u.TenantID), 10)
-		go eventbus.PublishUserCreatedAsync(ctx, userIDStr, u.Email, tenantIDStr)
+	if isNew && s.eventBus != nil {
+		payload := map[string]interface{}{
+			"user_id":   strconv.FormatUint(uint64(u.ID), 10),
+			"email":     u.Email,
+			"tenant_id": strconv.FormatUint(uint64(u.TenantID), 10),
+		}
+		if err := s.eventBus.Publish("user.created", payload); err != nil {
+			return fmt.Errorf("publish user.created event: %w", err)
+		}
 	}
 	return nil
 }
@@ -162,6 +166,12 @@ func (s *AuthService) CreateTenant(ctx context.Context, t *models.Tenant) error 
 // delegates tenant creation to the centralized implementation.
 func (s *AuthService) SetTenantService(ts TenantCreator) {
 	s.tenantService = ts
+}
+
+// SetEventBus allows the auth service to publish lifecycle events through
+// the framework event bus.
+func (s *AuthService) SetEventBus(eventBus core.EventBus) {
+	s.eventBus = eventBus
 }
 
 type AuthServiceProvider struct{ service *AuthService }

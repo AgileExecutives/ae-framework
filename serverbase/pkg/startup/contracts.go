@@ -2,11 +2,7 @@ package startup
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
-	"strings"
 
-	templateServices "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/services"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
 )
 
@@ -23,46 +19,6 @@ func RegisterAllContracts(ctx core.ModuleContext) error {
 	}
 
 	fmt.Printf("Found %d tenants for contract registration\n", len(tenants))
-
-	// Prepare fallback contract files map (scan shared-modules and modules directories)
-	contractFiles := map[string][]string{}
-	// helper to scan a base directory for <module>/contracts/*.json
-	scanContracts := func(baseDir string) {
-		// Try multiple possible paths to handle different working directories
-		// Prioritize parent directory path for server-test binary scenario
-		possiblePaths := []string{filepath.Join("..", baseDir), baseDir}
-		for _, path := range possiblePaths {
-			entries, err := os.ReadDir(path)
-			if err != nil {
-				continue
-			}
-			for _, e := range entries {
-				if !e.IsDir() {
-					continue
-				}
-				modName := e.Name()
-				contractsDir := filepath.Join(path, modName, "contracts")
-				files, err := os.ReadDir(contractsDir)
-				if err != nil {
-					continue
-				}
-				for _, f := range files {
-					if f.IsDir() {
-						continue
-					}
-					if strings.HasSuffix(f.Name(), ".json") {
-						contractFiles[modName] = append(contractFiles[modName], filepath.Join(contractsDir, f.Name()))
-					}
-				}
-			}
-			if len(contractFiles) > 0 {
-				break
-			}
-		}
-	}
-
-	scanContracts("shared-modules")
-	scanContracts("modules")
 
 	// Iterate tenants and invoke per-module registration when implemented.
 	for _, tenant := range tenants {
@@ -82,15 +38,6 @@ func RegisterAllContracts(ctx core.ModuleContext) error {
 			}
 		}
 
-		// Fallback: register any contract files found on disk (shared-modules or modules)
-		registrar := templateServices.NewContractRegistrar(db)
-		for moduleName, files := range contractFiles {
-			for _, f := range files {
-				if err := registrar.RegisterContractFromFile(tenant.ID, moduleName, f); err != nil {
-					return fmt.Errorf("register contract %s for module %s tenant %d: %w", f, moduleName, tenant.ID, err)
-				}
-			}
-		}
 	}
 
 	// Verify contracts were created
@@ -104,8 +51,6 @@ func RegisterAllContracts(ctx core.ModuleContext) error {
 // centralizes the per-tenant registration logic so it can be reused from the
 // tenant post-create hook or admin endpoints.
 func RegisterContractsForTenant(ctx core.ModuleContext, tenantID uint) error {
-	db := ctx.DB
-
 	// Iterate all registered modules and call RegisterContracts if available
 	modules := ctx.ModuleRegistry.GetAll()
 	for _, mod := range modules {
@@ -118,51 +63,7 @@ func RegisterContractsForTenant(ctx core.ModuleContext, tenantID uint) error {
 		}
 	}
 
-	// Fallback: scan both shared-modules and modules for JSON contract files
-	registrar := templateServices.NewContractRegistrar(db)
-	scanContracts := func(baseDir string) error {
-		// Try multiple possible paths to handle different working directories
-		// Prioritize parent directory path for server-test binary scenario
-		possiblePaths := []string{filepath.Join("..", baseDir), baseDir}
-		for _, path := range possiblePaths {
-			entries, err := os.ReadDir(path)
-			if err != nil {
-				continue
-			}
-			for _, e := range entries {
-				if !e.IsDir() {
-					continue
-				}
-				modName := e.Name()
-				contractsDir := filepath.Join(path, modName, "contracts")
-				files, err := os.ReadDir(contractsDir)
-				if err != nil {
-					continue
-				}
-				for _, f := range files {
-					if f.IsDir() {
-						continue
-					}
-					if strings.HasSuffix(f.Name(), ".json") {
-						if err := registrar.RegisterContractFromFile(tenantID, modName, filepath.Join(contractsDir, f.Name())); err != nil {
-							return fmt.Errorf("register contract %s for module %s tenant %d: %w", filepath.Join(contractsDir, f.Name()), modName, tenantID, err)
-						}
-					}
-				}
-			}
-			if entries != nil {
-				break
-			}
-		}
-		return nil
-	}
-
-	if err := scanContracts("shared-modules"); err != nil {
-		return err
-	}
-	if err := scanContracts("modules"); err != nil {
-		return err
-	}
+	// Module-owned contract registration is the only supported mechanism.
 
 	return nil
 }

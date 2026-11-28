@@ -74,6 +74,7 @@ func (m *UserModule) Initialize(ctx core.ModuleContext) error {
 		}
 	}
 	m.authService.SetTenantService(tenantSvc)
+	m.authService.SetEventBus(ctx.EventBus)
 	m.authHandlers = handlers.NewAuthHandlers(ctx, m.authService, ctx.Logger)
 	contactRepo := rf.ContactRepo()
 	m.contactService = services.NewContactServiceWithRepo(contactRepo, ctx.Logger)

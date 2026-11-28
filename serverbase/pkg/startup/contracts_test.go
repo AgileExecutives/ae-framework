@@ -23,7 +23,7 @@ func ensureRepoRoot(t *testing.T) string {
 	return root
 }
 
-func TestRegisterAllContractsFromFiles(t *testing.T) {
+func TestRegisterAllContractsDoesNotScanFilesystem(t *testing.T) {
 	root := ensureRepoRoot(t)
 	if err := os.Chdir(root); err != nil {
 		t.Fatalf("chdir repo root: %v", err)
@@ -96,8 +96,8 @@ func TestRegisterAllContractsFromFiles(t *testing.T) {
 	if err := db.Table("template_contracts").Count(&cnt).Error; err != nil {
 		t.Fatalf("count template_contracts: %v", err)
 	}
-	if cnt == 0 {
-		t.Fatalf("expected some template_contracts to be registered, got 0")
+	if cnt != 0 {
+		t.Fatalf("filesystem fallback should not register contracts, got %d", cnt)
 	}
 }
 

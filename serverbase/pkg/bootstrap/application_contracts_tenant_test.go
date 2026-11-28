@@ -5,9 +5,12 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/AgileExecutives/ae-framework/serverbase/modules/base"
+	"github.com/AgileExecutives/ae-framework/serverbase/module"
 	"github.com/AgileExecutives/ae-framework/serverbase/modules/templates"
+	templateServices "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/services"
+	"github.com/AgileExecutives/ae-framework/serverbase/modules/user"
 	pkgconfig "github.com/AgileExecutives/ae-framework/serverbase/pkg/config"
+	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
 	minimalorg "github.com/AgileExecutives/ae-framework/shared-modules/organization"
 )
 
@@ -27,14 +30,34 @@ func TestContractsAreRegisteredForTenant1(t *testing.T) {
 	app := NewApplication(cfg)
 
 	// Register base, organizations and templates modules (templates seeds standard contracts)
-	if err := app.RegisterModule(base.NewBaseModule()); err != nil {
-		t.Fatalf("register base module: %v", err)
+	if err := app.RegisterModule(user.NewUserModule()); err != nil {
+		t.Fatalf("register user module: %v", err)
 	}
 	if err := app.RegisterModule(minimalorg.NewOrganizationModule()); err != nil {
 		t.Fatalf("register minimal organization module: %v", err)
 	}
 	if err := app.RegisterModule(templates.NewTemplatesModule()); err != nil {
 		t.Fatalf("register templates module: %v", err)
+	}
+	bookingModule := module.NewAdapterModule("booking", "1.0.0", nil, module.WithContractRegistration(
+		func(ctx core.ModuleContext, tenantID uint) error {
+			registrar := templateServices.NewContractRegistrar(ctx.DB)
+			content := []byte(`{"type":"object","properties":{"Booking":{"type":"object"}},"template_key":"booking_confirmation"}`)
+			return registrar.RegisterContractFromBytes(tenantID, "booking", "booking_confirmation-contract.json", content)
+		},
+	))
+	if err := app.RegisterModule(bookingModule); err != nil {
+		t.Fatalf("register booking module: %v", err)
+	}
+	invoiceModule := module.NewAdapterModule("invoice", "1.0.0", nil, module.WithContractRegistration(
+		func(ctx core.ModuleContext, tenantID uint) error {
+			registrar := templateServices.NewContractRegistrar(ctx.DB)
+			content := []byte(`{"type":"object","properties":{"Invoice":{"type":"object"}},"template_key":"invoice"}`)
+			return registrar.RegisterContractFromBytes(tenantID, "invoice", "std_invoice-contract.json", content)
+		},
+	))
+	if err := app.RegisterModule(invoiceModule); err != nil {
+		t.Fatalf("register invoice module: %v", err)
 	}
 
 	if err := app.initializeCoreServices(); err != nil {

@@ -4,8 +4,8 @@ import (
 	"context"
 	"testing"
 
-	"github.com/AgileExecutives/ae-framework/serverbase/modules/base"
 	"github.com/AgileExecutives/ae-framework/serverbase/modules/templates"
+	"github.com/AgileExecutives/ae-framework/serverbase/modules/user"
 	pkgconfig "github.com/AgileExecutives/ae-framework/serverbase/pkg/config"
 	minimalorg "github.com/AgileExecutives/ae-framework/shared-modules/organization"
 )
@@ -24,7 +24,7 @@ func TestStartupSeedCreatesTenantScopedTemplatesViaTenantCreatedEvent(t *testing
 		name string
 		add  func() error
 	}{
-		{"base", func() error { return app.RegisterModule(base.NewBaseModule()) }},
+		{"user", func() error { return app.RegisterModule(user.NewUserModule()) }},
 		{"organization", func() error { return app.RegisterModule(minimalorg.NewOrganizationModule()) }},
 		{"templates", func() error { return app.RegisterModule(templates.NewTemplatesModule()) }},
 	} {

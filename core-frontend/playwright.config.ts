@@ -1,6 +1,9 @@
 import process from 'node:process'
 import { defineConfig, devices } from '@playwright/test'
 
+const isCI = !!process.env.CI
+const frontendPort = isCI ? 4173 : 3005
+
 /**
  * Read environment variables from file.
  * https://github.com/motdotla/dotenv
@@ -34,7 +37,7 @@ export default defineConfig({
     /* Maximum time each action such as `click()` can take. Defaults to 0 (no limit). */
     actionTimeout: 0,
     /* Base URL to use in actions like `await page.goto('/')`. */
-    baseURL: 'http://localhost:3005',
+    baseURL: `http://localhost:${frontendPort}`,
 
     /* Collect trace when retrying the failed test. See https://playwright.dev/docs/trace-viewer */
     trace: 'on-first-retry',
@@ -101,14 +104,21 @@ export default defineConfig({
   // outputDir: 'test-results/',
 
   /* Run your local dev server before starting the tests */
-  webServer: {
-    /**
-     * Use the dev server by default for faster feedback loop.
-     * Use the preview server on CI for more realistic testing.
-     * Playwright will re-use the local server if there is already a dev-server running.
-     */
-    command: process.env.CI ? 'npm run preview' : 'npm run dev -- --port 3005',
-    port: process.env.CI ? 4173 : 3005,
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: 'cd ../server-test && USE_IN_MEMORY_DB=true MOCK_EMAIL=true RATE_LIMIT_ENABLED=false FEATURE_EMAIL_VERIFICATION=false go run .',
+      port: 8080,
+      reuseExistingServer: !isCI,
+      timeout: 120 * 1000,
+    },
+    {
+      /**
+       * Use the dev server by default for faster feedback loop.
+       * Use the preview server on CI for more realistic testing.
+       */
+      command: isCI ? 'npm run preview' : 'npm run dev -- --port 3005',
+      port: frontendPort,
+      reuseExistingServer: !isCI,
+    },
+  ],
 })

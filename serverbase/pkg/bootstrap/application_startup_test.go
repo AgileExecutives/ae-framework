@@ -5,8 +5,8 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/AgileExecutives/ae-framework/serverbase/modules/base"
 	"github.com/AgileExecutives/ae-framework/serverbase/modules/templates"
+	"github.com/AgileExecutives/ae-framework/serverbase/modules/user"
 	pkgconfig "github.com/AgileExecutives/ae-framework/serverbase/pkg/config"
 )
 
@@ -56,8 +56,8 @@ func TestApplication_RegisterContracts_EndToEnd(t *testing.T) {
 	app := NewApplication(cfg)
 
 	// Register modules required for migrations and template seeding
-	if err := app.RegisterModule(base.NewBaseModule()); err != nil {
-		t.Fatalf("register base module: %v", err)
+	if err := app.RegisterModule(user.NewUserModule()); err != nil {
+		t.Fatalf("register user module: %v", err)
 	}
 	if err := app.RegisterModule(templates.NewTemplatesModule()); err != nil {
 		t.Fatalf("register templates module: %v", err)

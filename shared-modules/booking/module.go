@@ -2,9 +2,7 @@ package booking
 
 import (
 	"context"
-	"os"
-	"path/filepath"
-	"strings"
+	"embed"
 
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
 	"github.com/gin-gonic/gin"
@@ -20,6 +18,9 @@ import (
 	"github.com/AgileExecutives/ae-framework/shared-modules/booking/routes"
 	"github.com/AgileExecutives/ae-framework/shared-modules/booking/services"
 )
+
+//go:embed contracts/*.json
+var bookingContracts embed.FS
 
 // Module implements the complete core.Module interface for auto-migration support
 type Module struct {
@@ -177,61 +178,25 @@ func (m *Module) Routes() []core.RouteProvider {
 	}
 }
 
-// RegisterContracts implements the optional module contract registration
-// API. It will register any contract JSON files placed under
-// `shared-modules/booking/contracts` for the provided tenant.
+// RegisterContracts implements the optional module contract registration API.
 func (m *Module) RegisterContracts(ctx core.ModuleContext, tenantID uint) error {
 	registrar := templateServices.NewContractRegistrar(ctx.DB)
-	
-	// Try to locate contracts directory from multiple possible locations
-	// This handles cases where the binary runs from different working directories
-	possiblePaths := []string{
-		filepath.Join("..", "shared-modules", "booking", "contracts"),
-		filepath.Join("shared-modules", "booking", "contracts"),
+	files, err := bookingContracts.ReadDir("contracts")
+	if err != nil {
+		return err
 	}
-	
-	for _, contractsDir := range possiblePaths {
-		files, err := os.ReadDir(contractsDir)
+	for _, file := range files {
+		if file.IsDir() {
+			continue
+		}
+		content, err := bookingContracts.ReadFile("contracts/" + file.Name())
 		if err != nil {
-			continue
+			return err
 		}
-		for _, f := range files {
-			if f.IsDir() {
-				continue
-			}
-			if strings.HasSuffix(f.Name(), ".json") {
-				if err := registrar.RegisterContractFromFile(tenantID, "booking", filepath.Join(contractsDir, f.Name())); err != nil {
-					return err
-				}
-			}
+		if err := registrar.RegisterContractFromBytes(tenantID, "booking", file.Name(), content); err != nil {
+			return err
 		}
-		break
 	}
-
-	// Also check modules/booking/contracts to support modules-owned contracts
-	modulePaths := []string{
-		filepath.Join("..", "modules", "booking", "contracts"),
-		filepath.Join("modules", "booking", "contracts"),
-	}
-	
-	for _, altDir := range modulePaths {
-		afiles, aerr := os.ReadDir(altDir)
-		if aerr != nil {
-			continue
-		}
-		for _, f := range afiles {
-			if f.IsDir() {
-				continue
-			}
-			if strings.HasSuffix(f.Name(), ".json") {
-				if err := registrar.RegisterContractFromFile(tenantID, "booking", filepath.Join(altDir, f.Name())); err != nil {
-					return err
-				}
-			}
-		}
-		break
-	}
-
 	return nil
 }
 

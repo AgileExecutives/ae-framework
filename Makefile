@@ -12,7 +12,7 @@ MODULES := serverbase server-test shared-modules/audit shared-modules/booking sh
 all: build-all
 
 check-node:
-	@node -e 'const major = Number(process.versions.node.split(".")[0]); if (major !== 26) { console.error("Node 26 required (current: " + process.versions.node + ")"); process.exit(1); }'
+	@node -e 'const major = Number(process.versions.node.split(".")[0]); if (major < 26) { console.error("Node 26 or newer required (current: " + process.versions.node + ")"); process.exit(1); }'
 
 help:
 	@printf "Available targets:\n"

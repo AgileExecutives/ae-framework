@@ -98,7 +98,17 @@ replace github.com/AgileExecutives/ae-framework/shared-modules/invoice => ../sha
 
 replace github.com/AgileExecutives/ae-framework/shared-modules/booking => ../shared-modules/booking
 
-// Local shared-modules used during development
-require github.com/AgileExecutives/ae-framework/shared-modules/organization v0.0.0
+require (
+	github.com/AgileExecutives/ae-framework/shared-modules/booking v0.0.0
+	github.com/AgileExecutives/ae-framework/shared-modules/invoice v0.0.0
+	github.com/AgileExecutives/ae-framework/shared-modules/invoice_number v0.0.0 // indirect
+	// Local shared-modules used during development
+	github.com/AgileExecutives/ae-framework/shared-modules/organization v0.0.0
+	github.com/AgileExecutives/ae-framework/shared-modules/pdf v0.0.0 // indirect
+)
 
 replace github.com/AgileExecutives/ae-framework/shared-modules/organization => ../shared-modules/organization
+
+replace github.com/AgileExecutives/ae-framework/shared-modules/invoice_number => ../shared-modules/invoice_number
+
+replace github.com/AgileExecutives/ae-framework/shared-modules/pdf => ../shared-modules/pdf

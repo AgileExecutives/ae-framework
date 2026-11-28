@@ -6,7 +6,6 @@ import (
 	"log"
 	"strconv"
 
-	"github.com/AgileExecutives/ae-framework/serverbase/pkg/eventbus"
 	"github.com/AgileExecutives/ae-framework/shared-modules/calendar/entities"
 	"github.com/AgileExecutives/ae-framework/shared-modules/calendar/services"
 )
@@ -25,7 +24,7 @@ func NewCalendarEventHandler(calendarService *services.CalendarService) *Calenda
 
 // EventType returns the event type this handler listens to
 func (h *CalendarEventHandler) EventType() string {
-	return eventbus.EventUserCreated
+	return "user.created"
 }
 
 // Handle handles incoming events
@@ -42,14 +41,17 @@ func (h *CalendarEventHandler) Priority() int {
 func (h *CalendarEventHandler) handleUserCreated(event interface{}) error {
 	log.Println("📅 CalendarEventHandler: Received UserCreated event")
 
-	// Parse the event payload
-	var payload eventbus.UserCreatedPayload
+	// Parse the core event bus payload.
+	var payload struct {
+		UserID   string `json:"user_id"`
+		Email    string `json:"email"`
+		TenantID string `json:"tenant_id"`
+	}
 	payloadBytes, err := json.Marshal(event)
 	if err != nil {
 		log.Printf("❌ CalendarEventHandler: Failed to marshal event payload: %v", err)
 		return fmt.Errorf("failed to marshal event payload: %w", err)
 	}
-
 	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
 		return fmt.Errorf("failed to unmarshal user created payload: %w", err)
 	}
