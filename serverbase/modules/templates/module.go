@@ -61,13 +61,13 @@ type templateEntity struct{}
 
 func (e *templateEntity) TableName() string               { return "templates" }
 func (e *templateEntity) GetModel() interface{}           { return &templateentities.Template{} }
-func (e *templateEntity) GetMigrations() []core.Migration { return nil }
+func (e *templateEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 type templateContractEntity struct{}
 
 func (e *templateContractEntity) TableName() string               { return "template_contracts" }
 func (e *templateContractEntity) GetModel() interface{}           { return &templateentities.TemplateContract{} }
-func (e *templateContractEntity) GetMigrations() []core.Migration { return nil }
+func (e *templateContractEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 func ensureStandardTemplates(db *gorm.DB) error {
 	if db == nil {
@@ -1105,7 +1105,11 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		valid, errs := true, []string{}
 		if ctx.DB != nil {
 			if err := ctx.DB.Where("tenant_id = ? AND template_key = ?", templateTenantID(c), key).First(&contract).Error; err == nil {
-				valid, errs = validateContractJSON(contract.VariableSchema, payload)
+				if key == "welcome" {
+					valid, errs = validateContractForKey(key, payload)
+				} else {
+					valid, errs = validateContractJSON(contract.VariableSchema, payload)
+				}
 			} else {
 				valid, errs = validateContractForKey(key, payload)
 			}
@@ -1145,7 +1149,19 @@ func writeContractByKey(c *gin.Context, key string, db *gorm.DB) {
 	}
 	switch key {
 	case "welcome":
-		c.JSON(http.StatusOK, models.SuccessResponse("contract", gin.H{"template_key": "welcome", "variable_schema": gin.H{"type": "object"}}))
+		c.JSON(http.StatusOK, models.SuccessResponse("contract", gin.H{
+			"template_key": "welcome",
+			"variable_schema": gin.H{
+				"type":     "object",
+				"required": []string{"FirstName", "LastName", "OrganizationName"},
+				"properties": gin.H{
+					"FirstName":        gin.H{"type": "string"},
+					"LastName":         gin.H{"type": "string"},
+					"OrganizationName": gin.H{"type": "string"},
+					"ActivationLink":   gin.H{"type": "string"},
+				},
+			},
+		}))
 	case "booking_confirmation":
 		c.JSON(http.StatusOK, models.SuccessResponse("contract", gin.H{"template_key": "booking_confirmation", "variable_schema": gin.H{"type": "object", "properties": gin.H{"Booking": gin.H{}}}}))
 	case "password_reset":

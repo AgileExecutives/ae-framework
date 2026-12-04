@@ -32,5 +32,3 @@ func (h *HealthModule) RegisterRoutes(rg *gin.RouterGroup) {
 		c.JSON(http.StatusOK, resp)
 	})
 }
-
-func (h *HealthModule) Migrate() error { return nil }

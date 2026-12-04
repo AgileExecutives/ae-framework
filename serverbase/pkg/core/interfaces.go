@@ -59,14 +59,14 @@ type ModuleContext struct {
 	DocRegistry DocRegistry
 }
 
-// Entity represents a database entity with migrations
+// Entity represents a database entity.
 type Entity interface {
 	TableName() string
 	GetModel() interface{}
 	GetMigrations() []Migration
 }
 
-// Migration represents a database migration
+// Migration represents an ordered database schema or data migration.
 type Migration interface {
 	Up(db *gorm.DB) error
 	Down(db *gorm.DB) error

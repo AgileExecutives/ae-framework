@@ -12,5 +12,4 @@ type Server interface {
 type Module interface {
 	Name() string
 	RegisterRoutes(rg *gin.RouterGroup)
-	Migrate() error
 }

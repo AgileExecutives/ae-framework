@@ -18,7 +18,4 @@ func (e *DocumentEntity) TableName() string {
 func (e *DocumentEntity) GetModel() interface{} {
 	return &Document{}
 }
-
-func (e *DocumentEntity) GetMigrations() []baseCore.Migration {
-	return []baseCore.Migration{}
-}
+func (e *DocumentEntity) GetMigrations() []baseCore.Migration { return []baseCore.Migration{} }

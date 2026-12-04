@@ -20,10 +20,7 @@ func (e *UserEntity) TableName() string {
 func (e *UserEntity) GetModel() interface{} {
 	return &models.User{}
 }
-
-func (e *UserEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *UserEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 // TenantEntity implements core.Entity for Tenant model
 type TenantEntity struct{}
@@ -39,10 +36,7 @@ func (e *TenantEntity) TableName() string {
 func (e *TenantEntity) GetModel() interface{} {
 	return &models.Tenant{}
 }
-
-func (e *TenantEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *TenantEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 // NewsletterEntity implements core.Entity for Newsletter model
 type NewsletterEntity struct{}
@@ -58,10 +52,7 @@ func (e *NewsletterEntity) TableName() string {
 func (e *NewsletterEntity) GetModel() interface{} {
 	return &basemodels.Newsletter{}
 }
-
-func (e *NewsletterEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *NewsletterEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 // ContactEntity implements core.Entity for Contact model
 type ContactEntity struct{}
@@ -77,10 +68,7 @@ func (e *ContactEntity) TableName() string {
 func (e *ContactEntity) GetModel() interface{} {
 	return &models.Contact{}
 }
-
-func (e *ContactEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *ContactEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 // TokenBlacklistEntity implements core.Entity for TokenBlacklist model
 type TokenBlacklistEntity struct{}
@@ -96,10 +84,7 @@ func (e *TokenBlacklistEntity) TableName() string {
 func (e *TokenBlacklistEntity) GetModel() interface{} {
 	return &models.TokenBlacklist{}
 }
-
-func (e *TokenBlacklistEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *TokenBlacklistEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 // UserSettingsEntity implements core.Entity for UserSettings model
 type UserSettingsEntity struct{}
@@ -115,7 +100,4 @@ func (e *UserSettingsEntity) TableName() string {
 func (e *UserSettingsEntity) GetModel() interface{} {
 	return &models.UserSettings{}
 }
-
-func (e *UserSettingsEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *UserSettingsEntity) GetMigrations() []core.Migration { return []core.Migration{} }

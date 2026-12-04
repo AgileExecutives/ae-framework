@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html/template"
 	"os"
@@ -300,12 +301,19 @@ func (r *ContractRegistrar) RegisterContractFromBytes(tenantID uint, module stri
 	}
 
 	// Check existing contract for this tenant
-	var existingCount int64
-	if err := r.db.Table("template_contracts").Where("tenant_id = ? AND module = ? AND template_key = ?", tenantID, module, templateKey).Count(&existingCount).Error; err != nil {
-		return fmt.Errorf("count existing contracts: %w", err)
-	}
-	if existingCount > 0 {
+	var existing templateentities.TemplateContract
+	err := r.db.Where("tenant_id = ? AND module = ? AND template_key = ?", tenantID, module, templateKey).First(&existing).Error
+	if err == nil {
+		existing.VariableSchema = variableSchema
+		existing.DefaultSampleData = defaultSample
+		existing.UpdatedAt = time.Now()
+		if err := r.db.Save(&existing).Error; err != nil {
+			return fmt.Errorf("update contract %s/%s: %w", module, templateKey, err)
+		}
 		return nil
+	}
+	if !errors.Is(err, gorm.ErrRecordNotFound) {
+		return fmt.Errorf("look up existing contract: %w", err)
 	}
 
 	// Insert contract

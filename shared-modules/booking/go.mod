@@ -64,10 +64,12 @@ require (
 	google.golang.org/protobuf v1.36.10 // indirect
 	gopkg.in/yaml.v2 v2.4.0 // indirect
 	gopkg.in/yaml.v3 v3.0.1 // indirect
-	gorm.io/datatypes v1.2.7 // indirect
 	gorm.io/driver/mysql v1.5.6 // indirect
 )
 
-require github.com/AgileExecutives/ae-framework/serverbase v0.0.0
+require (
+	github.com/AgileExecutives/ae-framework/serverbase v0.0.0
+	gorm.io/datatypes v1.2.7
+)
 
 replace github.com/AgileExecutives/ae-framework/serverbase => ../../serverbase

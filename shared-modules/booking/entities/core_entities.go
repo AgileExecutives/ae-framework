@@ -18,7 +18,4 @@ func (e *BookingTemplateEntity) TableName() string {
 func (e *BookingTemplateEntity) GetModel() interface{} {
 	return &BookingTemplate{}
 }
-
-func (e *BookingTemplateEntity) GetMigrations() []core.Migration {
-	return []core.Migration{} // No custom migrations needed, GORM handles basic schema
-}
+func (e *BookingTemplateEntity) GetMigrations() []core.Migration { return []core.Migration{} }

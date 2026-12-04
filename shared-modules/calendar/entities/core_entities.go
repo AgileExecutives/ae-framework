@@ -18,9 +18,8 @@ func (e *CalendarEntity) TableName() string {
 func (e *CalendarEntity) GetModel() interface{} {
 	return &Calendar{}
 }
-
 func (e *CalendarEntity) GetMigrations() []core.Migration {
-	return []core.Migration{} // No custom migrations needed, GORM handles basic schema
+	return []core.Migration{}
 }
 
 // CalendarEntryEntity implements core.Entity for CalendarEntry model
@@ -37,7 +36,6 @@ func (e *CalendarEntryEntity) TableName() string {
 func (e *CalendarEntryEntity) GetModel() interface{} {
 	return &CalendarEntry{}
 }
-
 func (e *CalendarEntryEntity) GetMigrations() []core.Migration {
 	return []core.Migration{}
 }
@@ -56,7 +54,6 @@ func (e *CalendarSeriesEntity) TableName() string {
 func (e *CalendarSeriesEntity) GetModel() interface{} {
 	return &CalendarSeries{}
 }
-
 func (e *CalendarSeriesEntity) GetMigrations() []core.Migration {
 	return []core.Migration{}
 }
@@ -75,7 +72,6 @@ func (e *ExternalCalendarEntity) TableName() string {
 func (e *ExternalCalendarEntity) GetModel() interface{} {
 	return &ExternalCalendar{}
 }
-
 func (e *ExternalCalendarEntity) GetMigrations() []core.Migration {
 	return []core.Migration{}
 }

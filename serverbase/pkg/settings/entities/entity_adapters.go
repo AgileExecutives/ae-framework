@@ -18,10 +18,7 @@ func (e *SettingDefinitionEntity) TableName() string {
 func (e *SettingDefinitionEntity) GetModel() interface{} {
 	return &SettingDefinition{}
 }
-
-func (e *SettingDefinitionEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *SettingDefinitionEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 // SettingEntity implements core.Entity for Setting model
 type SettingEntity struct{}
@@ -37,7 +34,4 @@ func (e *SettingEntity) TableName() string {
 func (e *SettingEntity) GetModel() interface{} {
 	return &Setting{}
 }
-
-func (e *SettingEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *SettingEntity) GetMigrations() []core.Migration { return []core.Migration{} }

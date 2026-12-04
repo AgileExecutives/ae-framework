@@ -18,10 +18,7 @@ func (e *InvoiceEntity) TableName() string {
 func (e *InvoiceEntity) GetModel() interface{} {
 	return &Invoice{}
 }
-
-func (e *InvoiceEntity) GetMigrations() []baseCore.Migration {
-	return []baseCore.Migration{}
-}
+func (e *InvoiceEntity) GetMigrations() []baseCore.Migration { return []baseCore.Migration{} }
 
 // InvoiceItemEntity implements core.Entity for InvoiceItem model
 type InvoiceItemEntity struct{}
@@ -37,7 +34,4 @@ func (e *InvoiceItemEntity) TableName() string {
 func (e *InvoiceItemEntity) GetModel() interface{} {
 	return &InvoiceItem{}
 }
-
-func (e *InvoiceItemEntity) GetMigrations() []baseCore.Migration {
-	return []baseCore.Migration{}
-}
+func (e *InvoiceItemEntity) GetMigrations() []baseCore.Migration { return []baseCore.Migration{} }

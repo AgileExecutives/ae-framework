@@ -19,10 +19,7 @@ func (e *PlanEntity) TableName() string {
 func (e *PlanEntity) GetModel() interface{} {
 	return &models.Plan{}
 }
-
-func (e *PlanEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *PlanEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 // CustomerEntity implements core.Entity for the Customer model.
 type CustomerEntity struct{}
@@ -38,10 +35,7 @@ func (e *CustomerEntity) TableName() string {
 func (e *CustomerEntity) GetModel() interface{} {
 	return &models.Customer{}
 }
-
-func (e *CustomerEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *CustomerEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 // NewsletterEntity implements core.Entity for the Newsletter model.
 type NewsletterEntity struct{}
@@ -57,7 +51,4 @@ func (e *NewsletterEntity) TableName() string {
 func (e *NewsletterEntity) GetModel() interface{} {
 	return &models.Newsletter{}
 }
-
-func (e *NewsletterEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *NewsletterEntity) GetMigrations() []core.Migration { return []core.Migration{} }

@@ -111,6 +111,26 @@ func TestTemplateModuleSeedsDatabaseDefaults(t *testing.T) {
 	}
 }
 
+func TestWelcomeContractValidation(t *testing.T) {
+	schema := datatypes.JSON([]byte(`{"type":"object","required":["FirstName","LastName","OrganizationName"],"properties":{"FirstName":{"type":"string"},"LastName":{"type":"string"},"OrganizationName":{"type":"string"},"ActivationLink":{"type":"string"}}}`))
+
+	valid, errors := validateContractJSON(schema, map[string]interface{}{
+		"FirstName":        "John",
+		"LastName":         "Doe",
+		"OrganizationName": "Test Company",
+	})
+	if !valid || len(errors) != 0 {
+		t.Fatalf("valid welcome contract should pass: valid=%v errors=%v", valid, errors)
+	}
+
+	valid, errors = validateContractJSON(schema, map[string]interface{}{
+		"FirstName": "John",
+	})
+	if valid || len(errors) == 0 {
+		t.Fatalf("invalid welcome contract should fail: valid=%v errors=%v", valid, errors)
+	}
+}
+
 func TestInvoiceContractValidation(t *testing.T) {
 	schema := datatypes.JSON([]byte(`{"type":"object","required":["invoice_number","organization","invoice_items","totals"],"properties":{"invoice_number":{"type":"string"},"organization":{"type":"object"},"invoice_items":{"type":"array"},"totals":{"type":"object"}}}`))
 

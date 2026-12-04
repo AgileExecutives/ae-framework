@@ -72,15 +72,6 @@ func RunWithModulesAndConfig(cfg *Config, mr *ModuleRegistry) error {
 		return fmt.Errorf("wire modules: %w", err)
 	}
 
-	// Run migrations if requested
-	if cfg != nil && cfg.MigrateOnStart {
-		for _, m := range mr.Modules() {
-			if err := m.Migrate(); err != nil {
-				return fmt.Errorf("migrate module %s: %w", m.Name(), err)
-			}
-		}
-	}
-
 	// Start server (blocks until shutdown)
 	return s.Start(cfg.Port)
 }

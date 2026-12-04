@@ -63,10 +63,7 @@ func (e *InvoiceNumberEntity) TableName() string {
 func (e *InvoiceNumberEntity) GetModel() interface{} {
 	return &InvoiceNumber{}
 }
-
-func (e *InvoiceNumberEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *InvoiceNumberEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 type InvoiceNumberLogEntity struct{}
 
@@ -81,10 +78,7 @@ func (e *InvoiceNumberLogEntity) TableName() string {
 func (e *InvoiceNumberLogEntity) GetModel() interface{} {
 	return &InvoiceNumberLog{}
 }
-
-func (e *InvoiceNumberLogEntity) GetMigrations() []core.Migration {
-	return []core.Migration{}
-}
+func (e *InvoiceNumberLogEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
 // InvoiceNumberResponse for API responses
 type InvoiceNumberResponse struct {

@@ -336,6 +336,12 @@ func (app *Application) runMigrations() error {
 	}
 
 	totalEntities := 0
+	type appliedMigration struct {
+		Version string `gorm:"primaryKey"`
+	}
+	if err := app.context.DB.AutoMigrate(&appliedMigration{}); err != nil {
+		return fmt.Errorf("failed to initialize migration registry: %w", err)
+	}
 	for _, moduleName := range order {
 		mod, ok := app.registry.Get(moduleName)
 		if !ok {
@@ -350,6 +356,25 @@ func (app *Application) runMigrations() error {
 		for _, e := range moduleEntities {
 			if m := e.GetModel(); m != nil {
 				models = append(models, m)
+			}
+			for _, migration := range e.GetMigrations() {
+				var count int64
+				if err := app.context.DB.Model(&appliedMigration{}).
+					Where("version = ?", migration.Version()).Count(&count).Error; err != nil {
+					return fmt.Errorf("failed to check migration %s: %w", migration.Version(), err)
+				}
+				if count > 0 {
+					continue
+				}
+				if err := app.context.DB.Transaction(func(tx *gorm.DB) error {
+					if err := migration.Up(tx); err != nil {
+						return err
+					}
+					return tx.Create(&appliedMigration{Version: migration.Version()}).Error
+				}); err != nil {
+					return fmt.Errorf("failed to run migration %s: %w", migration.Version(), err)
+				}
+				app.logger.Info("Database migration applied", "module", moduleName, "version", migration.Version())
 			}
 		}
 		if len(models) == 0 {

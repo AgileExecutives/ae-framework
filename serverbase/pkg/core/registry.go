@@ -216,7 +216,13 @@ func (r *moduleRegistry) initializeModule(name string) error {
 		}
 	}
 
-	// Register module services first
+	// Initialize the module
+	if err := module.Initialize(r.context); err != nil {
+		return fmt.Errorf("failed to initialize module %s: %w", name, err)
+	}
+
+	// Register services after Initialize, because module service factories
+	// depend on services constructed during module initialization.
 	for _, serviceProvider := range module.Services() {
 		service, err := serviceProvider.Factory(r.context)
 		if err != nil {
@@ -225,11 +231,6 @@ func (r *moduleRegistry) initializeModule(name string) error {
 		if err := r.services.Register(serviceProvider.ServiceName(), service); err != nil {
 			return fmt.Errorf("failed to register service %s: %w", serviceProvider.ServiceName(), err)
 		}
-	}
-
-	// Initialize the module
-	if err := module.Initialize(r.context); err != nil {
-		return fmt.Errorf("failed to initialize module %s: %w", name, err)
 	}
 
 	// Register routes with proper prefixing. Do not apply a global auth
