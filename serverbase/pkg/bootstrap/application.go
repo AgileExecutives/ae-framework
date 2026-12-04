@@ -1,21 +1,24 @@
 package bootstrap
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 
-	internalDB "github.com/AgileExecutives/ae-framework/serverbase/internal/database"
 	"github.com/AgileExecutives/ae-framework/serverbase/internal/models"
 	orgrepo "github.com/AgileExecutives/ae-framework/serverbase/internal/organizations/repo"
 	orgservices "github.com/AgileExecutives/ae-framework/serverbase/internal/organizations/services"
 	internalTenantSvc "github.com/AgileExecutives/ae-framework/serverbase/internal/services"
 	templateServices "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/services"
+	userservices "github.com/AgileExecutives/ae-framework/serverbase/modules/user/services"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/auth"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/config"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
@@ -24,13 +27,16 @@ import (
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/repos"
 	settings "github.com/AgileExecutives/ae-framework/serverbase/pkg/settings"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/startup"
+	"github.com/AgileExecutives/ae-framework/serverbase/pkg/utils"
 
 	// internalHandlers removed — modules register internal handlers themselves
 	// pdfServices removed — PDF handler is provided via internal handlers/modules
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/swagger"
+	saasmodels "github.com/AgileExecutives/ae-framework/shared-modules/saas-base/models"
 	"github.com/gin-gonic/gin"
 	swaggerFiles "github.com/swaggo/files"
 	ginSwagger "github.com/swaggo/gin-swagger"
+	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
 
@@ -46,10 +52,18 @@ type Application struct {
 
 // NewApplication creates a new application instance
 func NewApplication(cfg config.Config) *Application {
+	appLogger := core.NewLoggerWithSettings(core.LogSettings{
+		Level:    cfg.Logging.Level,
+		SQL:      cfg.Logging.SQL,
+		HTTP:     cfg.Logging.HTTP,
+		EventBus: cfg.Logging.EventBus,
+	})
+	cfg.Database.LogLevel = cfg.Logging.Level
+	cfg.Database.LogSQL = cfg.Logging.SQL
 	return &Application{
 		config:   &cfg,
 		registry: core.NewModuleRegistry(),
-		logger:   core.NewLogger(),
+		logger:   appLogger,
 	}
 }
 
@@ -231,7 +245,7 @@ func (app *Application) initializeCoreServices() error {
 	auth.SetJWTSecret(app.config.JWT.Secret)
 
 	// Database
-	db, err := database.ConnectWithAutoCreate(app.config.Database)
+	db, err := database.ConnectWithAutoCreate(app.config.Database, app.logger)
 	if err != nil {
 		return fmt.Errorf("failed to connect to database: %w", err)
 	}
@@ -239,7 +253,7 @@ func (app *Application) initializeCoreServices() error {
 	// Router with core middleware
 	router := gin.New()
 	router.Use(
-		gin.Logger(),
+		app.httpLoggerMiddleware(),
 		gin.Recovery(),
 		app.corsMiddleware(),
 		app.securityMiddleware(),
@@ -256,13 +270,14 @@ func (app *Application) initializeCoreServices() error {
 	// app.setupInternalAuthRoutes(router, db, *app.config)
 
 	// Event Bus
-	eventBus := core.NewEventBus()
+	eventBus := core.NewEventBusWithLogger(app.logger)
 
 	// Auth Service
 	authService := &authServiceAdapter{
 		jwtSecret:    app.config.JWT.Secret,
 		db:           db,
 		singleTenant: app.config.Server.SingleTenant,
+		logger:       app.logger,
 	}
 
 	// Token Service - shared JWT token service for all modules
@@ -368,13 +383,151 @@ func (app *Application) registerContracts() error {
 
 // seedDatabase seeds the configured initial admin user.
 func (app *Application) seedDatabase() error {
-	// Ensure a default tenant and organization exist before creating the
-	// initial admin user (which expects tenant ID 1 / organization ID 1).
-	if err := app.ensureInitialTenantAndOrganization(); err != nil {
-		return fmt.Errorf("failed to ensure initial tenant/org: %w", err)
+	adminEmail := strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))
+	if adminEmail == "" {
+		adminEmail = strings.TrimSpace(os.Getenv("ADMIN_USER"))
+	}
+	if adminEmail == "" {
+		adminEmail = "testuser@unburdy.de"
+	}
+	adminPassword := os.Getenv("ADMIN_PASSWORD")
+	if adminPassword == "" {
+		adminPassword = "newpass123"
 	}
 
-	return internalDB.SeedInitialAdminUser(app.context.DB)
+	plan := saasmodels.Plan{}
+	err := app.context.DB.Where("slug = ?", "admin").First(&plan).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		plan = saasmodels.Plan{
+			Name: "Default Admin Plan", Slug: "admin",
+			Description: "Default Admin Plan", Price: 0, Currency: "EUR",
+			InvoicePeriod: "monthly", MaxUsers: 100, MaxClients: 100,
+			Features: `{"tier":"admin"}`, Active: false,
+		}
+		if err := app.context.DB.Create(&plan).Error; err != nil {
+			return fmt.Errorf("seed default admin plan: %w", err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("look up default admin plan: %w", err)
+	}
+
+	var customer saasmodels.Customer
+	err = app.context.DB.Where("email = ?", adminEmail).First(&customer).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		customer = saasmodels.Customer{
+			Name: "Admin", Email: adminEmail, PlanID: plan.ID,
+			TenantID: 1, Status: "active", Active: true,
+		}
+		if err := app.context.DB.Create(&customer).Error; err != nil {
+			return fmt.Errorf("seed admin customer: %w", err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("look up admin customer: %w", err)
+	}
+
+	tenantRaw, ok := app.context.Services.Get("tenant_service")
+	if !ok {
+		return fmt.Errorf("tenant_service is not registered")
+	}
+	tenantService, ok := tenantRaw.(*internalTenantSvc.TenantService)
+	if !ok {
+		return fmt.Errorf("tenant_service has unexpected type %T", tenantRaw)
+	}
+
+	tenantName := strings.TrimSpace(os.Getenv("TENANT_NAME"))
+	if tenantName == "" {
+		tenantName = "Admin Tenant"
+	}
+	tenantSlug := utils.GenerateSlug(tenantName)
+	var tenant models.Tenant
+	err = app.context.DB.Where("slug = ?", tenantSlug).First(&tenant).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		created, err := tenantService.CreateTenantWithoutBucket(context.Background(), models.TenantCreateRequest{
+			CustomerID: customer.ID,
+			Name:       tenantName,
+			Slug:       tenantSlug,
+		})
+		if err != nil {
+			return fmt.Errorf("seed tenant via TenantService: %w", err)
+		}
+		tenant = *created
+	} else if err != nil {
+		return fmt.Errorf("look up seeded tenant: %w", err)
+	}
+
+	var organization models.Organization
+	err = app.context.DB.Where("tenant_id = ?", tenant.ID).First(&organization).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		orgRepo := orgrepo.NewGormOrganizationRepo(app.context.DB)
+		orgSvc := orgservices.NewOrganizationServiceWithRepo(orgRepo)
+		created, err := orgSvc.CreateOrganization(models.CreateOrganizationRequest{
+			Name:  tenantName,
+			Email: adminEmail,
+		}, tenant.ID)
+		if err != nil {
+			return fmt.Errorf("seed organization via OrganizationService: %w", err)
+		}
+		organization = *created
+	} else if err != nil {
+		return fmt.Errorf("look up seeded organization: %w", err)
+	}
+
+	var user models.User
+	err = app.context.DB.Where("email = ?", adminEmail).First(&user).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		authRaw, ok := app.context.Services.Get("auth")
+		if !ok {
+			return fmt.Errorf("auth service is not registered")
+		}
+		authService, ok := authRaw.(*userservices.AuthService)
+		if !ok {
+			return fmt.Errorf("auth service has unexpected type %T", authRaw)
+		}
+		adminName := strings.TrimSpace(os.Getenv("ADMIN_NAME"))
+		if adminName == "" {
+			adminName = "Testuser"
+		}
+		firstName, lastName := seedAdminName(adminName)
+		username := strings.TrimSpace(strings.Split(adminEmail, "@")[0])
+		if username == "" {
+			username = "admin"
+		}
+		passwordHash, err := bcrypt.GenerateFromPassword([]byte(adminPassword), bcrypt.DefaultCost)
+		if err != nil {
+			return fmt.Errorf("hash seeded admin password: %w", err)
+		}
+		now := time.Now()
+		user = models.User{
+			Username: username, Email: adminEmail, PasswordHash: string(passwordHash),
+			FirstName: firstName, LastName: lastName,
+			TenantID: tenant.ID, OrganizationID: organization.ID,
+			Role: "admin", Active: true, EmailVerified: true,
+			EmailVerifiedAt: &now,
+		}
+		if err := authService.SaveUser(context.Background(), &user); err != nil {
+			return fmt.Errorf("seed admin user via AuthService: %w", err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("look up seeded admin user: %w", err)
+	}
+
+	app.logger.Info("Initial seed completed",
+		"tenant_id", tenant.ID,
+		"organization_id", organization.ID,
+		"admin_email", adminEmail,
+	)
+	return nil
+}
+
+func seedAdminName(name string) (string, string) {
+	parts := strings.Fields(name)
+	if len(parts) == 0 {
+		return "Admin", "User"
+	}
+	if len(parts) == 1 {
+		return parts[0], ""
+	}
+	return parts[0], strings.Join(parts[1:], " ")
 }
 
 // ensureInitialTenantAndOrganization makes sure a tenant with ID 1 and an
@@ -471,6 +624,24 @@ func (app *Application) ensureInitialTenantAndOrganization() error {
 }
 
 // corsMiddleware adds CORS headers
+type categoryWriter struct {
+	logger core.Logger
+}
+
+func (w categoryWriter) Write(p []byte) (int, error) {
+	w.logger.With("category", "http").Info(string(bytes.TrimSpace(p)))
+	return len(p), nil
+}
+
+func (app *Application) httpLoggerMiddleware() gin.HandlerFunc {
+	if !app.config.Logging.HTTP {
+		return gin.LoggerWithWriter(io.Discard)
+	}
+	return gin.LoggerWithConfig(gin.LoggerConfig{
+		Output: categoryWriter{logger: app.logger},
+	})
+}
+
 func (app *Application) corsMiddleware() gin.HandlerFunc {
 	return gin.HandlerFunc(func(c *gin.Context) {
 		c.Header("Access-Control-Allow-Origin", "*")
@@ -525,9 +696,13 @@ type authServiceAdapter struct {
 	jwtSecret    string
 	db           *gorm.DB
 	singleTenant bool
+	logger       core.Logger
 }
 
 func (a *authServiceAdapter) getLogger() core.Logger {
+	if a.logger != nil {
+		return a.logger
+	}
 	return core.NewLogger()
 }
 

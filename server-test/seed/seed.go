@@ -1,45 +1,35 @@
 package seed
 
 import (
+	"context"
 	"fmt"
-	"log"
 	"os"
 	"strings"
 	"time"
 
 	internalmodels "github.com/AgileExecutives/ae-framework/serverbase/internal/models"
-	templateentities "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/entities"
-	pkgmodels "github.com/AgileExecutives/ae-framework/serverbase/pkg/models"
+	orgservices "github.com/AgileExecutives/ae-framework/serverbase/internal/organizations/services"
+	internalservices "github.com/AgileExecutives/ae-framework/serverbase/internal/services"
+	userservices "github.com/AgileExecutives/ae-framework/serverbase/modules/user/services"
+	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
+	"github.com/AgileExecutives/ae-framework/serverbase/pkg/utils"
 	saasmodels "github.com/AgileExecutives/ae-framework/shared-modules/saas-base/models"
 	"golang.org/x/crypto/bcrypt"
-	"gorm.io/datatypes"
 	"gorm.io/gorm"
 )
 
-const (
-	defaultAdminEmail    = "testuser@unburdy.de"
-	defaultAdminPassword = "newpass123"
-	defaultTenantName    = "Server Test Tenant"
-	defaultTenantSlug    = "server-test"
-	defaultOrgName       = "Server Test Organization"
-)
-
 // RunIfEmpty bootstraps the server-test database only when no users exist.
-func RunIfEmpty(db *gorm.DB) error {
+func RunIfEmpty(db *gorm.DB, ctx core.ModuleContext) error {
 	var userCount int64
 	if err := db.Model(&internalmodels.User{}).Count(&userCount).Error; err != nil {
 		return fmt.Errorf("failed to check users table: %w", err)
 	}
 	if userCount > 0 {
-		log.Printf("server-test seed skipped: database already has %d user(s)", userCount)
+		ctx.Logger.Info("server-test seed skipped", "users", userCount)
 		return nil
 	}
 
-	if err := db.AutoMigrate(&templateentities.Template{}, &templateentities.TemplateContract{}); err != nil {
-		return fmt.Errorf("failed to migrate server-test template tables: %w", err)
-	}
-
-	plan, err := seedPlans(db)
+	plan, err := seedPlan(db)
 	if err != nil {
 		return err
 	}
@@ -47,117 +37,195 @@ func RunIfEmpty(db *gorm.DB) error {
 	if err != nil {
 		return err
 	}
-	tenant, err := seedTenant(db, customer.ID)
+	tenant, err := seedTenant(ctx, customer.ID)
 	if err != nil {
 		return err
 	}
-	organization, err := seedOrganization(db, tenant.ID)
+	organization, err := seedOrganization(db, ctx, tenant.ID)
 	if err != nil {
 		return err
 	}
-	user, password, err := seedAdminUser(db, tenant.ID, organization.ID)
+	user, password, err := seedAdminUser(ctx, tenant.ID, organization.ID)
 	if err != nil {
-		return err
-	}
-	if err := seedEmailTemplates(db, tenant.ID, organization.ID); err != nil {
 		return err
 	}
 
-	log.Println("--- Server Test Seed ---")
-	log.Printf("User: %s", user.Email)
-	log.Printf("Password: %s", maskPassword(password))
-	log.Printf("TenantID: %d", tenant.ID)
-	log.Printf("OrganizationID: %d", organization.ID)
-	log.Println("------------------------")
+	ctx.Logger.Info("Server Test Seed completed",
+		"user", user.Email,
+		"password", maskPassword(password),
+		"tenant_id", tenant.ID,
+		"organization_id", organization.ID,
+	)
 	return nil
 }
 
-func seedPlans(db *gorm.DB) (saasmodels.Plan, error) {
-	plans := []saasmodels.Plan{
-		{Name: "Free", Slug: "free", Description: "Free tier", Price: 0, Currency: "EUR", InvoicePeriod: "monthly", MaxUsers: 3, MaxClients: 10, Features: `{"tier":"free"}`, Active: true},
-		{Name: "Pro", Slug: "pro", Description: "Pro tier", Price: 29, Currency: "EUR", InvoicePeriod: "monthly", MaxUsers: 20, MaxClients: 500, Features: `{"tier":"pro"}`, Active: true},
+func seedPlan(db *gorm.DB) (saasmodels.Plan, error) {
+	var plan saasmodels.Plan
+	err := db.Where("slug = ?", "admin").First(&plan).Error
+	if err == nil {
+		return plan, nil
+	}
+	if err != nil && err != gorm.ErrRecordNotFound {
+		return saasmodels.Plan{}, fmt.Errorf("failed to look up admin plan: %w", err)
 	}
 
-	for _, plan := range plans {
-		var planCount int64
-		if err := db.Model(&saasmodels.Plan{}).Where("slug = ?", plan.Slug).Count(&planCount).Error; err != nil {
-			return saasmodels.Plan{}, fmt.Errorf("failed to look up plan %s: %w", plan.Slug, err)
-		}
-		if planCount == 0 {
-			if err := db.Create(&plan).Error; err != nil {
-				return saasmodels.Plan{}, fmt.Errorf("failed to create plan %s: %w", plan.Slug, err)
-			}
-		}
+	plan = saasmodels.Plan{
+		Name:          "Default Admin Plan",
+		Slug:          "admin",
+		Description:   "Default Admin Plan",
+		Price:         0,
+		Currency:      "EUR",
+		InvoicePeriod: "monthly",
+		MaxUsers:      100,
+		MaxClients:    100,
+		Features:      `{"tier":"admin"}`,
+		Active:        false,
 	}
-
-	var freePlan saasmodels.Plan
-	if err := db.Where("slug = ?", "free").First(&freePlan).Error; err != nil {
-		return saasmodels.Plan{}, fmt.Errorf("failed to load seeded free plan: %w", err)
+	if err := db.Create(&plan).Error; err != nil {
+		return saasmodels.Plan{}, fmt.Errorf("failed to create admin plan: %w", err)
 	}
-	return freePlan, nil
+	return plan, nil
 }
 
 func seedCustomer(db *gorm.DB, planID uint) (saasmodels.Customer, error) {
-	customer := saasmodels.Customer{
-		Name:     "Server Test Customer",
-		Email:    "server-test@example.com",
+	email := strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))
+	if email == "" {
+		email = strings.TrimSpace(os.Getenv("ADMIN_USER"))
+	}
+	if email == "" {
+		email = "testuser@unburdy.de"
+	}
+
+	var customer saasmodels.Customer
+	err := db.Where("email = ?", email).First(&customer).Error
+	if err == nil {
+		return customer, nil
+	}
+	if err != nil && err != gorm.ErrRecordNotFound {
+		return saasmodels.Customer{}, fmt.Errorf("failed to look up admin customer: %w", err)
+	}
+
+	customer = saasmodels.Customer{
+		Name:     "Admin",
+		Email:    email,
 		PlanID:   planID,
 		TenantID: 1,
 		Status:   "active",
 		Active:   true,
 	}
 	if err := db.Create(&customer).Error; err != nil {
-		return saasmodels.Customer{}, fmt.Errorf("failed to create server-test customer: %w", err)
+		return saasmodels.Customer{}, fmt.Errorf("failed to create admin customer: %w", err)
 	}
 	return customer, nil
 }
 
-func seedTenant(db *gorm.DB, customerID uint) (internalmodels.Tenant, error) {
-	tenant := internalmodels.Tenant{
-		CustomerID: customerID,
-		Name:       defaultTenantName,
-		Slug:       defaultTenantSlug,
+func seedTenant(ctx core.ModuleContext, customerID uint) (*internalmodels.Tenant, error) {
+	raw, ok := ctx.Services.Get("tenant_service")
+	if !ok {
+		return nil, fmt.Errorf("tenant_service is not registered")
 	}
-	if err := db.Create(&tenant).Error; err != nil {
-		return internalmodels.Tenant{}, fmt.Errorf("failed to create server-test tenant: %w", err)
+	tenantService, ok := raw.(*internalservices.TenantService)
+	if !ok {
+		return nil, fmt.Errorf("tenant_service has unexpected type %T", raw)
+	}
+
+	var tenantName = strings.TrimSpace(os.Getenv("TENANT_NAME"))
+	if tenantName == "" {
+		tenantName = "Admin Tenant"
+	}
+	slug := utils.GenerateSlug(tenantName)
+
+	var existing internalmodels.Tenant
+	if err := ctx.DB.Where("slug = ?", slug).First(&existing).Error; err == nil {
+		return &existing, nil
+	} else if err != gorm.ErrRecordNotFound {
+		return nil, fmt.Errorf("failed to look up seeded tenant: %w", err)
+	}
+
+	tenant, err := tenantService.CreateTenantWithoutBucket(context.Background(), internalmodels.TenantCreateRequest{
+		CustomerID: customerID,
+		Name:       tenantName,
+		Slug:       slug,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("failed to create seeded tenant: %w", err)
 	}
 	return tenant, nil
 }
 
-func seedOrganization(db *gorm.DB, tenantID uint) (pkgmodels.Organization, error) {
-	organization := pkgmodels.Organization{
-		TenantID: tenantID,
-		Name:     defaultOrgName,
-		Email:    "server-test@example.com",
+func seedOrganization(db *gorm.DB, ctx core.ModuleContext, tenantID uint) (*internalmodels.Organization, error) {
+	var organization internalmodels.Organization
+	if err := db.Where("tenant_id = ?", tenantID).First(&organization).Error; err == nil {
+		return &organization, nil
+	} else if err != gorm.ErrRecordNotFound {
+		return nil, fmt.Errorf("failed to look up seeded organization: %w", err)
 	}
-	if err := db.Create(&organization).Error; err != nil {
-		return pkgmodels.Organization{}, fmt.Errorf("failed to create server-test organization: %w", err)
+
+	service := orgservices.NewOrganizationService(db)
+	organizationName := strings.TrimSpace(os.Getenv("TENANT_NAME"))
+	if organizationName == "" {
+		organizationName = "Admin Tenant"
 	}
-	return organization, nil
+	email := strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))
+	if email == "" {
+		email = strings.TrimSpace(os.Getenv("ADMIN_USER"))
+	}
+	if email == "" {
+		email = "testuser@unburdy.de"
+	}
+	created, err := service.CreateOrganization(internalmodels.CreateOrganizationRequest{
+		Name:  organizationName,
+		Email: email,
+	}, tenantID)
+	if err != nil {
+		return nil, fmt.Errorf("failed to create seeded organization: %w", err)
+	}
+	return created, nil
 }
 
-func seedAdminUser(db *gorm.DB, tenantID, organizationID uint) (internalmodels.User, string, error) {
-	adminUser := strings.TrimSpace(os.Getenv("ADMIN_USER"))
-	password := os.Getenv("ADMIN_PASSWORD")
-	if adminUser == "" {
-		adminUser = defaultAdminEmail
+func seedAdminUser(ctx core.ModuleContext, tenantID, organizationID uint) (*internalmodels.User, string, error) {
+	raw, ok := ctx.Services.Get("auth")
+	if !ok {
+		return nil, "", fmt.Errorf("auth service is not registered")
 	}
-	if password == "" {
-		password = defaultAdminPassword
+	authService, ok := raw.(*userservices.AuthService)
+	if !ok {
+		return nil, "", fmt.Errorf("auth service has unexpected type %T", raw)
 	}
 
-	username, email := adminIdentity(adminUser)
+	name := strings.TrimSpace(os.Getenv("ADMIN_NAME"))
+	email := strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))
+	password := os.Getenv("ADMIN_PASSWORD")
+	if email == "" {
+		email = strings.TrimSpace(os.Getenv("ADMIN_USER"))
+	}
+	if email == "" {
+		email = "testuser@unburdy.de"
+	}
+	if password == "" {
+		password = "newpass123"
+	}
+	if name == "" {
+		name = "Testuser"
+	}
+
+	username := strings.TrimSpace(strings.Split(email, "@")[0])
+	if username == "" {
+		username = "admin"
+	}
+	firstName, lastName := splitAdminName(name)
 	hashedPassword, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost)
 	if err != nil {
-		return internalmodels.User{}, "", fmt.Errorf("failed to hash server-test admin password: %w", err)
+		return nil, "", fmt.Errorf("failed to hash admin password: %w", err)
 	}
 	now := time.Now()
-	user := internalmodels.User{
+
+	user := &internalmodels.User{
 		Username:        username,
 		Email:           email,
 		PasswordHash:    string(hashedPassword),
-		FirstName:       "Test",
-		LastName:        "User",
+		FirstName:       firstName,
+		LastName:        lastName,
 		TenantID:        tenantID,
 		OrganizationID:  organizationID,
 		Role:            "admin",
@@ -165,133 +233,21 @@ func seedAdminUser(db *gorm.DB, tenantID, organizationID uint) (internalmodels.U
 		EmailVerified:   true,
 		EmailVerifiedAt: &now,
 	}
-	if err := db.Create(&user).Error; err != nil {
-		return internalmodels.User{}, "", fmt.Errorf("failed to create server-test admin user: %w", err)
+	if err := authService.SaveUser(context.Background(), user); err != nil {
+		return nil, "", fmt.Errorf("failed to create seeded admin user: %w", err)
 	}
 	return user, password, nil
 }
 
-func seedEmailTemplates(db *gorm.DB, tenantID, organizationID uint) error {
-	organizationIDPtr := organizationID
-	templates := []templateentities.Template{
-		{
-			TenantID:       tenantID,
-			OrganizationID: &organizationIDPtr,
-			Module:         "user",
-			TemplateKey:    "welcome",
-			Channel:        templateentities.ChannelEmail,
-			Name:           "Welcome Email",
-			Description:    "Default welcome email for server-test",
-			StorageKey:     "server-test/templates/welcome.html",
-			Version:        1,
-			IsActive:       true,
-			IsDefault:      true,
-			Variables:      datatypes.JSON([]byte(`["FirstName","LastName","OrganizationName","ActivationLink"]`)),
-			SampleData:     datatypes.JSON([]byte(`{"FirstName":"Test","LastName":"User","OrganizationName":"Server Test Organization","ActivationLink":"http://localhost:5173/activate"}`)),
-			TemplateType:   "email",
-		},
-		{
-			TenantID:       tenantID,
-			OrganizationID: &organizationIDPtr,
-			Module:         "user",
-			TemplateKey:    "password_reset",
-			Channel:        templateentities.ChannelEmail,
-			Name:           "Password Reset Email",
-			Description:    "Default password reset email for server-test",
-			StorageKey:     "server-test/templates/password_reset.html",
-			Version:        1,
-			IsActive:       true,
-			IsDefault:      true,
-			Variables:      datatypes.JSON([]byte(`["FirstName","LastName","ResetLink","ExpirationTime"]`)),
-			SampleData:     datatypes.JSON([]byte(`{"FirstName":"Test","LastName":"User","ResetLink":"http://localhost:5173/reset","ExpirationTime":"24 hours"}`)),
-			TemplateType:   "email",
-		},
-		{
-			TenantID:       tenantID,
-			OrganizationID: &organizationIDPtr,
-			Module:         "booking",
-			TemplateKey:    "booking_confirmation",
-			Channel:        templateentities.ChannelEmail,
-			Name:           "Booking Confirmation Email",
-			Description:    "Default booking confirmation email for server-test",
-			StorageKey:     "server-test/templates/booking_confirmation.html",
-			Version:        1,
-			IsActive:       true,
-			IsDefault:      true,
-			Variables:      datatypes.JSON([]byte(`["CustomerFirstName","CustomerLastName","ServiceName","BookingReference","TotalAmount","Currency"]`)),
-			SampleData:     datatypes.JSON([]byte(`{"CustomerFirstName":"Test","CustomerLastName":"Customer","ServiceName":"Test Service","BookingReference":"BK-2024-001","TotalAmount":100.00,"Currency":"EUR"}`)),
-			TemplateType:   "email",
-		},
-		{
-			TenantID:       tenantID,
-			OrganizationID: &organizationIDPtr,
-			Module:         "invoice",
-			TemplateKey:    "invoice",
-			Channel:        templateentities.ChannelPDF,
-			Name:           "Invoice PDF",
-			Description:    "Default invoice PDF template for server-test",
-			StorageKey:     "server-test/templates/invoice.html",
-			Version:        1,
-			IsActive:       true,
-			IsDefault:      true,
-			Variables:      datatypes.JSON([]byte(`["Customer","InvoiceData","OrganizationData"]`)),
-			SampleData:     datatypes.JSON([]byte(`{"Customer":{"Name":"Test Customer"},"InvoiceData":{"InvoiceNumber":"INV-2024-001","Total":1000.00},"OrganizationData":{"Name":"Test Organization"}}`)),
-			TemplateType:   "pdf",
-		},
+func splitAdminName(name string) (string, string) {
+	parts := strings.Fields(name)
+	if len(parts) == 0 {
+		return "Admin", "User"
 	}
-	for _, template := range templates {
-		if err := db.Create(&template).Error; err != nil {
-			return fmt.Errorf("failed to create template %s: %w", template.TemplateKey, err)
-		}
+	if len(parts) == 1 {
+		return parts[0], ""
 	}
-
-	contracts := []templateentities.TemplateContract{
-		{
-			TenantID:          tenantID,
-			Module:            "user",
-			TemplateKey:       "welcome",
-			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","required":["FirstName","LastName","OrganizationName"],"properties":{"FirstName":{"type":"string"},"LastName":{"type":"string"},"OrganizationName":{"type":"string"},"ActivationLink":{"type":"string"}}}`)),
-			DefaultSampleData: datatypes.JSON([]byte(`{"FirstName":"Test","LastName":"User","OrganizationName":"Server Test Organization","ActivationLink":"http://localhost:5173/activate"}`)),
-		},
-		{
-			TenantID:          tenantID,
-			Module:            "user",
-			TemplateKey:       "password_reset",
-			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","required":["FirstName","LastName","ResetLink","ExpirationTime"],"properties":{"FirstName":{"type":"string"},"LastName":{"type":"string"},"ResetLink":{"type":"string"},"ExpirationTime":{"type":"string"}}}`)),
-			DefaultSampleData: datatypes.JSON([]byte(`{"FirstName":"Test","LastName":"User","ResetLink":"http://localhost:5173/reset","ExpirationTime":"24 hours"}`)),
-		},
-		{
-			TenantID:          tenantID,
-			Module:            "booking",
-			TemplateKey:       "booking_confirmation",
-			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","properties":{"CustomerFirstName":{"type":"string"},"CustomerLastName":{"type":"string"},"ServiceName":{"type":"string"},"BookingReference":{"type":"string"},"TotalAmount":{"type":"number"},"Currency":{"type":"string"}}}`)),
-			DefaultSampleData: datatypes.JSON([]byte(`{"CustomerFirstName":"Test","CustomerLastName":"Customer","ServiceName":"Test Service","BookingReference":"BK-2024-001","TotalAmount":100.00,"Currency":"EUR"}`)),
-		},
-		{
-			TenantID:          tenantID,
-			Module:            "invoice",
-			TemplateKey:       "invoice",
-			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","properties":{"Customer":{"type":"object"},"InvoiceData":{"type":"object"},"OrganizationData":{"type":"object"}}}`)),
-			DefaultSampleData: datatypes.JSON([]byte(`{"Customer":{"Name":"Test Customer"},"InvoiceData":{"InvoiceNumber":"INV-2024-001","Total":1000.00},"OrganizationData":{"Name":"Test Organization"}}`)),
-		},
-	}
-	for _, contract := range contracts {
-		if err := db.Create(&contract).Error; err != nil {
-			return fmt.Errorf("failed to create template contract %s: %w", contract.TemplateKey, err)
-		}
-	}
-	return nil
-}
-
-func adminIdentity(adminUser string) (string, string) {
-	if strings.Contains(adminUser, "@") {
-		username := strings.TrimSpace(strings.Split(adminUser, "@")[0])
-		if username == "" {
-			username = "admin"
-		}
-		return username, adminUser
-	}
-	return adminUser, adminUser + "@localhost"
+	return parts[0], strings.Join(parts[1:], " ")
 }
 
 func maskPassword(password string) string {

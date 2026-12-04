@@ -19,17 +19,27 @@ type simpleEventBus struct {
 	mutex    sync.RWMutex
 	ctx      context.Context
 	cancel   context.CancelFunc
+	logger   Logger
 }
 
 // NewEventBus creates a new event bus
 func NewEventBus() EventBus {
+	return NewEventBusWithLogger(nil)
+}
+
+// NewEventBusWithLogger creates an event bus using the application logger.
+func NewEventBusWithLogger(logger Logger) EventBus {
 	return &simpleEventBus{
 		handlers: make(map[string][]eventHandler),
+		logger:   logger,
 	}
 }
 
 // Publish publishes an event to all subscribers
 func (bus *simpleEventBus) Publish(eventType string, event interface{}) error {
+	if bus.logger != nil {
+		bus.logger.With("category", "eventbus").Info("eventbus publish", "event_type", eventType)
+	}
 	bus.mutex.RLock()
 	handlers := bus.handlers[eventType]
 	bus.mutex.RUnlock()
@@ -47,7 +57,13 @@ func (bus *simpleEventBus) Publish(eventType string, event interface{}) error {
 
 	// Execute handlers
 	for _, h := range sortedHandlers {
+		if bus.logger != nil {
+			bus.logger.With("category", "eventbus").Info("eventbus handler invoked", "event_type", eventType, "priority", h.priority)
+		}
 		if err := h.handler(event); err != nil {
+			if bus.logger != nil {
+				bus.logger.With("category", "eventbus").Error("eventbus handler failed", "event_type", eventType, "error", err)
+			}
 			return fmt.Errorf("event handler failed for %s: %w", eventType, err)
 		}
 	}
@@ -64,6 +80,9 @@ func (bus *simpleEventBus) Subscribe(eventType string, handler func(interface{})
 		handler:  handler,
 		priority: priority,
 	})
+	if bus.logger != nil {
+		bus.logger.With("category", "eventbus").Info("eventbus subscription registered", "event_type", eventType, "priority", priority)
+	}
 
 	return nil
 }

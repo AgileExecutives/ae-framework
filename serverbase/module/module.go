@@ -1,6 +1,7 @@
 package module
 
 import (
+	"fmt"
 	"net/http"
 
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
@@ -81,6 +82,15 @@ func (a *coreModuleAdapter) Register(reg Registry) error {
 	if err := a.mod.Initialize(a.ctx); err != nil {
 		return err
 	}
+	for _, serviceProvider := range a.mod.Services() {
+		service, err := serviceProvider.Factory(a.ctx)
+		if err != nil {
+			return fmt.Errorf("create service %s: %w", serviceProvider.ServiceName(), err)
+		}
+		if err := a.ctx.Services.Register(serviceProvider.ServiceName(), service); err != nil {
+			return fmt.Errorf("register service %s: %w", serviceProvider.ServiceName(), err)
+		}
+	}
 	apiV1 := a.ctx.Router.Group("/api/v1")
 	// Do NOT apply a global auth middleware here. Applying auth globally
 	// causes public endpoints (e.g. /api/v1/auth/login) to be rejected
@@ -92,6 +102,19 @@ func (a *coreModuleAdapter) Register(reg Registry) error {
 			group.Use(mw)
 		}
 		rp.RegisterRoutes(group, a.ctx)
+	}
+	for _, handler := range a.mod.EventHandlers() {
+		if err := a.ctx.EventBus.Subscribe(handler.EventType(), handler.Handle, handler.Priority()); err != nil {
+			return fmt.Errorf("subscribe event handler %s: %w", handler.EventType(), err)
+		}
+		if a.ctx.Logger != nil {
+			a.ctx.Logger.With("category", "eventbus").Info(
+				"eventbus handler registered",
+				"module", a.mod.Name(),
+				"event_type", handler.EventType(),
+				"priority", handler.Priority(),
+			)
+		}
 	}
 	return nil
 }

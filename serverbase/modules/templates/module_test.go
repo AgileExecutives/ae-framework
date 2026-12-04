@@ -287,6 +287,36 @@ func TestTemplatePreviewRendersUnsavedContent(t *testing.T) {
 	}
 }
 
+func TestTemplatePreviewNormalizesLegacyEscapedHTML(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	mod := NewTemplatesModule()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite db: %v", err)
+	}
+	ctx := core.ModuleContext{DB: db}
+	if err := mod.Initialize(ctx); err != nil {
+		t.Fatalf("initialize templates module: %v", err)
+	}
+	for _, routeProvider := range mod.Routes() {
+		routeProvider.RegisterRoutes(router.Group("/api/v1"), ctx)
+	}
+
+	body := bytes.NewBufferString(`{"content":"<div class=\\\"address-section\\\">\\n<h1>{{.subject}}</h1>\\n</div>","data":{"subject":"Kostenübernahme"}}`)
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/templates/preview", body)
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("preview returned %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if !bytes.Contains(recorder.Body.Bytes(), []byte("Kostenübernahme")) {
+		t.Fatalf("preview did not render normalized content: %s", recorder.Body.String())
+	}
+}
+
 func assertOK(t *testing.T, handler http.Handler, path string) {
 	t.Helper()
 	recorder := httptest.NewRecorder()

@@ -47,6 +47,15 @@ type Config struct {
 	PDF       PDFConfig
 	RateLimit RateLimitConfig
 	Swagger   SwaggerConfig
+	Logging   LoggingConfig
+}
+
+// LoggingConfig controls application diagnostic log categories.
+type LoggingConfig struct {
+	Level    string
+	SQL      bool
+	HTTP     bool
+	EventBus bool
 }
 
 // ServerConfig holds server configuration
@@ -119,6 +128,8 @@ func Load() Config {
 			Password: getEnv("DB_PASSWORD", "password"),
 			DBName:   getEnv("DB_NAME", "ae_saas_basic"),
 			SSLMode:  getEnv("DB_SSLMODE", "disable"),
+			LogLevel: getEnv("LOG_LEVEL", "info"),
+			LogSQL:   getEnvAsBool("LOG_SQL", false),
 		},
 		JWT: JWTConfig{
 			Secret:     getEnv("JWT_SECRET", "your-super-secret-jwt-key-change-in-production"),
@@ -156,6 +167,12 @@ func Load() Config {
 			Description: getEnv("SWAGGER_DESCRIPTION", "Combined API documentation for all registered modules"),
 			Version:     getEnv("SWAGGER_VERSION", "1.0.0"),
 		},
+		Logging: LoggingConfig{
+			Level:    getEnv("LOG_LEVEL", "info"),
+			SQL:      getEnvAsBool("LOG_SQL", false),
+			HTTP:     getEnvAsBool("LOG_HTTP", false),
+			EventBus: getEnvAsBool("LOG_EVENTBUS", true),
+		},
 	}
 }
 
@@ -178,7 +195,13 @@ func getEnvAsInt(key string, defaultVal int) int {
 
 // getEnvAsBool gets environment variable as boolean with fallback to default value
 func getEnvAsBool(key string, defaultVal bool) bool {
-	valueStr := getEnv(key, "")
+	valueStr := getEnv(key, strconv.FormatBool(defaultVal))
+	switch strings.ToLower(strings.TrimSpace(valueStr)) {
+	case "yes", "y", "on":
+		return true
+	case "no", "n", "off":
+		return false
+	}
 	if value, err := strconv.ParseBool(valueStr); err == nil {
 		return value
 	}

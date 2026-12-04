@@ -2,10 +2,13 @@ package invoice
 
 import (
 	"context"
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 
+	templateentities "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/entities"
 	templateServices "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/services"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
 	"github.com/AgileExecutives/ae-framework/shared-modules/invoice/entities"
@@ -13,6 +16,8 @@ import (
 	repo "github.com/AgileExecutives/ae-framework/shared-modules/invoice/repo"
 	"github.com/AgileExecutives/ae-framework/shared-modules/invoice/routes"
 	"github.com/AgileExecutives/ae-framework/shared-modules/invoice/services"
+	"gorm.io/datatypes"
+	"gorm.io/gorm"
 )
 
 // CoreModule implements the core.Module interface for the invoice module
@@ -107,13 +112,13 @@ func (m *CoreModule) SwaggerPaths() []string {
 // RegisterContracts registers invoice module contracts from shared-modules/invoice/contracts
 func (m *CoreModule) RegisterContracts(ctx core.ModuleContext, tenantID uint) error {
 	registrar := templateServices.NewContractRegistrar(ctx.DB)
-	
+
 	// Try multiple paths to handle different working directories
 	possibleDirs := []string{
 		filepath.Join("..", "shared-modules", "invoice", "contracts"),
 		filepath.Join("shared-modules", "invoice", "contracts"),
 	}
-	
+
 	for _, contractsDir := range possibleDirs {
 		files, err := os.ReadDir(contractsDir)
 		if err != nil {
@@ -130,6 +135,25 @@ func (m *CoreModule) RegisterContracts(ctx core.ModuleContext, tenantID uint) er
 			}
 		}
 		break
+	}
+	template := templateentities.Template{
+		TenantID: tenantID, Module: "invoice", TemplateKey: "invoice",
+		Channel: templateentities.ChannelPDF, Name: "Invoice PDF",
+		Description: "Default invoice PDF template",
+		StorageKey:  "server-test/templates/invoice.html",
+		Version:     1, IsActive: true, IsDefault: true,
+		Variables:    datatypes.JSON([]byte(`["Customer","InvoiceData","OrganizationData"]`)),
+		SampleData:   datatypes.JSON([]byte(`{"Customer":{"Name":"Test Customer"},"InvoiceData":{"InvoiceNumber":"INV-2024-001","Total":1000},"OrganizationData":{"Name":"Test Organization"}}`)),
+		TemplateType: "pdf",
+	}
+	var existing templateentities.Template
+	err := ctx.DB.Where("tenant_id = ? AND module = ? AND template_key = ?", tenantID, "invoice", "invoice").First(&existing).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		if err := ctx.DB.Create(&template).Error; err != nil {
+			return fmt.Errorf("create invoice default template: %w", err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("look up invoice default template: %w", err)
 	}
 	return nil
 }

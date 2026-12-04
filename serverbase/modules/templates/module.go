@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"sort"
 	"strings"
 	"time"
 
@@ -130,6 +131,26 @@ func registerTemplatesForTenant(ctx core.ModuleContext, tenantID uint) error {
 			TemplateType: "email",
 			Subject:      strPtr("Reset your password"),
 		},
+		{
+			TenantID: tenantID, Module: "booking", TemplateKey: "booking_confirmation",
+			Channel: templateentities.ChannelEmail, Name: "Booking Confirmation Email",
+			Description: "Default booking confirmation email",
+			StorageKey:  "server-test/templates/booking_confirmation.html",
+			Version:     1, IsActive: true, IsDefault: true,
+			Variables:    datatypes.JSON([]byte(`["CustomerFirstName","CustomerLastName","ServiceName","BookingReference","TotalAmount","Currency"]`)),
+			SampleData:   datatypes.JSON([]byte(`{"CustomerFirstName":"Test","CustomerLastName":"Customer","ServiceName":"Test Service","BookingReference":"BK-2024-001","TotalAmount":100,"Currency":"EUR"}`)),
+			TemplateType: "email",
+		},
+		{
+			TenantID: tenantID, Module: "invoice", TemplateKey: "invoice",
+			Channel: templateentities.ChannelPDF, Name: "Invoice PDF",
+			Description: "Default invoice PDF template",
+			StorageKey:  "server-test/templates/invoice.html",
+			Version:     1, IsActive: true, IsDefault: true,
+			Variables:    datatypes.JSON([]byte(`["Customer","InvoiceData","OrganizationData"]`)),
+			SampleData:   datatypes.JSON([]byte(`{"Customer":{"Name":"Test Customer"},"InvoiceData":{"InvoiceNumber":"INV-2024-001","Total":1000},"OrganizationData":{"Name":"Test Organization"}}`)),
+			TemplateType: "pdf",
+		},
 	}
 
 	for _, t := range seedTemplates {
@@ -141,6 +162,29 @@ func registerTemplatesForTenant(ctx core.ModuleContext, tenantID uint) error {
 			if err := db.Create(&t).Error; err != nil {
 				return fmt.Errorf("create tenant %d template %s: %w", tenantID, t.TemplateKey, err)
 			}
+		}
+	}
+	standardContracts := []templateentities.TemplateContract{
+		{
+			TenantID: tenantID, Module: "booking", TemplateKey: "booking_confirmation",
+			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","required":["CustomerFirstName","CustomerLastName","ServiceName","BookingReference","TotalAmount","Currency"],"properties":{"CustomerFirstName":{"type":"string"},"CustomerLastName":{"type":"string"},"ServiceName":{"type":"string"},"BookingReference":{"type":"string"},"TotalAmount":{"type":"number"},"Currency":{"type":"string"}}}`)),
+			DefaultSampleData: datatypes.JSON([]byte(`{"CustomerFirstName":"Test","CustomerLastName":"Customer","ServiceName":"Test Service","BookingReference":"BK-2024-001","TotalAmount":100,"Currency":"EUR"}`)),
+		},
+		{
+			TenantID: tenantID, Module: "invoice", TemplateKey: "invoice",
+			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","required":["Customer","InvoiceData","OrganizationData"],"properties":{"Customer":{"type":"object"},"InvoiceData":{"type":"object"},"OrganizationData":{"type":"object"}}}`)),
+			DefaultSampleData: datatypes.JSON([]byte(`{"Customer":{"Name":"Test Customer"},"InvoiceData":{"InvoiceNumber":"INV-2024-001","Total":1000},"OrganizationData":{"Name":"Test Organization"}}`)),
+		},
+	}
+	for _, contract := range standardContracts {
+		var existing templateentities.TemplateContract
+		err := db.Where("tenant_id = ? AND module = ? AND template_key = ?", tenantID, contract.Module, contract.TemplateKey).First(&existing).Error
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			if err := db.Create(&contract).Error; err != nil {
+				return fmt.Errorf("create tenant %d contract %s: %w", tenantID, contract.TemplateKey, err)
+			}
+		} else if err != nil {
+			return fmt.Errorf("lookup tenant %d contract %s: %w", tenantID, contract.TemplateKey, err)
 		}
 	}
 	return nil
@@ -325,7 +369,7 @@ func renderTemplateString(content string, payload map[string]interface{}, dataMa
 }
 
 func renderGoTemplateString(content string, data interface{}) (string, error) {
-	tmpl, err := template.New("template").Option("missingkey=zero").Parse(content)
+	tmpl, err := template.New("template").Option("missingkey=zero").Parse(normalizeLegacyTemplateContent(content))
 	if err != nil {
 		return "", err
 	}
@@ -334,6 +378,15 @@ func renderGoTemplateString(content string, data interface{}) (string, error) {
 		return "", err
 	}
 	return buf.String(), nil
+}
+
+func normalizeLegacyTemplateContent(content string) string {
+	content = strings.ReplaceAll(content, `\r\n`, "\n")
+	content = strings.ReplaceAll(content, `\n`, "\n")
+	content = strings.ReplaceAll(content, `\t`, "\t")
+	content = strings.ReplaceAll(content, `\\\"`, `"`)
+	content = strings.ReplaceAll(content, `\"`, `"`)
+	return content
 }
 
 // readStorageKey attempts to read a StorageKey path. It tries the provided
@@ -550,7 +603,8 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 			c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("content required", "content missing"))
 			return
 		}
-		tmpl, err := template.New("preview").Option("missingkey=zero").Parse(payload.Content)
+		previewContent := normalizeLegacyTemplateContent(payload.Content)
+		tmpl, err := template.New("preview").Option("missingkey=zero").Parse(previewContent)
 		if err != nil {
 			c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("template parse error", err.Error()))
 			return
@@ -607,14 +661,59 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 			IsActive:     true,
 			IsDefault:    false,
 		}
+		// Normalize template identity consistently for UI-created templates.
+		// PDF is the canonical channel; DOCUMENT is accepted as a legacy alias.
 		if v, ok := payload["template_type"].(string); ok {
 			t.TemplateType = v
 		}
 		if v, ok := payload["channel"].(string); ok {
 			t.Channel = templateentities.Channel(strings.ToUpper(strings.TrimSpace(v)))
 		}
+		if t.Channel == "DOCUMENT" {
+			t.Channel = templateentities.ChannelPDF
+		}
+		if t.TemplateType == "free_invoice" {
+			t.TemplateType = "free_invoice"
+			t.Module = "client-management"
+			t.Channel = templateentities.ChannelPDF
+			if strings.TrimSpace(t.TemplateKey) == "" {
+				t.TemplateKey = "free-invoice"
+			}
+		} else if t.TemplateType == "invoice" {
+			t.Module = "client-management"
+			t.Channel = templateentities.ChannelPDF
+			if strings.TrimSpace(t.TemplateKey) == "" {
+				t.TemplateKey = "invoice"
+			}
+		}
+		if strings.TrimSpace(t.TemplateKey) != "" {
+			var contract templateentities.TemplateContract
+			if err := db.Where("tenant_id = ? AND template_key = ?", templateTenantID(c), t.TemplateKey).First(&contract).Error; err == nil {
+				var schema map[string]interface{}
+				variableNames := make([]string, 0)
+				if json.Unmarshal(contract.VariableSchema, &schema) == nil {
+					if properties, ok := schema["properties"].(map[string]interface{}); ok {
+						for name := range properties {
+							variableNames = append(variableNames, name)
+						}
+						sort.Strings(variableNames)
+					}
+				}
+				if bs, err := json.Marshal(variableNames); err == nil {
+					t.Variables = datatypes.JSON(bs)
+				}
+				t.SampleData = contract.DefaultSampleData
+			}
+		}
 		if v, ok := payload["template_key"].(string); ok {
 			t.TemplateKey = v
+		}
+		if v, ok := payload["module"].(string); ok && strings.TrimSpace(v) != "" {
+			t.Module = strings.TrimSpace(v)
+		}
+		if v, ok := payload["organization_id"].(float64); ok && v > 0 {
+			orgID := uint(v)
+			t.OrganizationID = &orgID
 		}
 		if v, ok := payload["name"].(string); ok {
 			t.Name = v
@@ -628,6 +727,39 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		if v, ok := payload["is_default"].(bool); ok {
 			t.IsDefault = v
 		}
+		if v, ok := payload["template_type"].(string); ok {
+			t.TemplateType = v
+		}
+		if v, ok := payload["template_key"].(string); ok {
+			t.TemplateKey = v
+		}
+		if v, ok := payload["module"].(string); ok {
+			t.Module = v
+		}
+		if v, ok := payload["organization_id"].(float64); ok && v > 0 {
+			orgID := uint(v)
+			t.OrganizationID = &orgID
+		}
+		if v, ok := payload["channel"].(string); ok {
+			channel := templateentities.Channel(strings.ToUpper(strings.TrimSpace(v)))
+			if channel == "DOCUMENT" {
+				channel = templateentities.ChannelPDF
+			}
+			t.Channel = channel
+		}
+		if t.TemplateType == "free_invoice" {
+			t.Module = "client-management"
+			t.Channel = templateentities.ChannelPDF
+			if strings.TrimSpace(t.TemplateKey) == "" {
+				t.TemplateKey = "free-invoice"
+			}
+		} else if t.TemplateType == "invoice" {
+			t.Module = "client-management"
+			t.Channel = templateentities.ChannelPDF
+			if strings.TrimSpace(t.TemplateKey) == "" {
+				t.TemplateKey = "invoice"
+			}
+		}
 		if v, ok := payload["subject"].(string); ok {
 			t.Subject = &v
 		}
@@ -639,6 +771,38 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		if v, ok := payload["sample_data"]; ok {
 			if bs, err := json.Marshal(v); err == nil {
 				t.SampleData = datatypes.JSON(bs)
+			}
+		}
+		if t.OrganizationID == nil {
+			var organization struct{ ID uint }
+			if err := db.Table("organizations").Select("id").
+				Where("tenant_id = ?", tenantID).Order("id ASC").Take(&organization).Error; err == nil && organization.ID > 0 {
+				orgID := organization.ID
+				t.OrganizationID = &orgID
+			}
+		}
+		if strings.TrimSpace(t.TemplateKey) == "" {
+			key := strings.ToLower(strings.TrimSpace(t.Name))
+			replacer := strings.NewReplacer(" ", "-", "_", "-", "ä", "ae", "ö", "oe", "ü", "ue", "ß", "ss")
+			t.TemplateKey = replacer.Replace(key)
+		}
+		if contractTemplateKey := t.TemplateKey; contractTemplateKey != "" {
+			var contract templateentities.TemplateContract
+			if err := db.Where("tenant_id = ? AND template_key = ?", tenantID, contractTemplateKey).First(&contract).Error; err == nil {
+				var schema map[string]interface{}
+				variableNames := make([]string, 0)
+				if json.Unmarshal(contract.VariableSchema, &schema) == nil {
+					if properties, ok := schema["properties"].(map[string]interface{}); ok {
+						for name := range properties {
+							variableNames = append(variableNames, name)
+						}
+						sort.Strings(variableNames)
+					}
+				}
+				if bs, err := json.Marshal(variableNames); err == nil {
+					t.Variables = datatypes.JSON(bs)
+				}
+				t.SampleData = contract.DefaultSampleData
 			}
 		}
 		// If content provided, persist to server-test/templates and set StorageKey
@@ -870,6 +1034,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		}
 		copyRec := src
 		copyRec.ID = 0
+		copyRec.TenantID = templateTenantID(c)
 		if name, ok := payload["name"].(string); ok {
 			copyRec.Name = name
 		}
@@ -891,7 +1056,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 			return
 		}
 		var contracts []templateentities.TemplateContract
-		if err := db.Find(&contracts).Error; err != nil {
+		if err := db.Where("tenant_id = ?", templateTenantID(c)).Find(&contracts).Error; err != nil {
 			c.JSON(http.StatusInternalServerError, models.ErrorResponseFunc("db error", err.Error()))
 			return
 		}
@@ -900,12 +1065,12 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 
 	templates.GET("/contracts/by-key/:key", func(c *gin.Context) {
 		key := c.Param("key")
-		writeContractByKey(c, key)
+		writeContractByKey(c, key, ctx.DB)
 	})
 
 	templates.GET("/contracts/:key", func(c *gin.Context) {
 		key := c.Param("key")
-		writeContractByKey(c, key)
+		writeContractByKey(c, key, ctx.DB)
 	})
 
 	templates.GET("/contracts/:key/sample-data", func(c *gin.Context) {
@@ -913,7 +1078,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		db := ctx.DB
 		if db != nil {
 			var contract templateentities.TemplateContract
-			if err := db.Where("template_key = ?", key).First(&contract).Error; err == nil {
+			if err := db.Where("tenant_id = ? AND template_key = ?", templateTenantID(c), key).First(&contract).Error; err == nil {
 				var m map[string]interface{}
 				_ = json.Unmarshal([]byte(contract.DefaultSampleData), &m)
 				c.JSON(http.StatusOK, models.SuccessResponse("sample data", m))
@@ -966,7 +1131,18 @@ func templateTenantID(c *gin.Context) uint {
 	return 1
 }
 
-func writeContractByKey(c *gin.Context, key string) {
+func writeContractByKey(c *gin.Context, key string, db *gorm.DB) {
+	if db != nil {
+		var contract templateentities.TemplateContract
+		if err := db.Where("tenant_id = ? AND template_key = ?", templateTenantID(c), key).First(&contract).Error; err == nil {
+			c.JSON(http.StatusOK, models.SuccessResponse("contract", gin.H{
+				"template_key":        contract.TemplateKey,
+				"variable_schema":     json.RawMessage(contract.VariableSchema),
+				"default_sample_data": json.RawMessage(contract.DefaultSampleData),
+			}))
+			return
+		}
+	}
 	switch key {
 	case "welcome":
 		c.JSON(http.StatusOK, models.SuccessResponse("contract", gin.H{"template_key": "welcome", "variable_schema": gin.H{"type": "object"}}))
@@ -999,6 +1175,36 @@ func writeContractByKey(c *gin.Context, key string) {
 				"cost_provider":  gin.H{"organization": "Jugendamt Musterstadt"},
 				"invoice_items":  []interface{}{gin.H{"description": "Therapiesitzung", "number_units": 1, "total_amount": 150}},
 				"totals":         gin.H{"net_total": 150, "tax_amount": 28.5, "gross_total": 178.5},
+			},
+		}))
+	case "free-invoice":
+		c.JSON(http.StatusOK, models.SuccessResponse("contract", gin.H{
+			"template_key": "free-invoice",
+			"variable_schema": gin.H{
+				"type":     "object",
+				"required": []string{"invoice_number", "invoice_date", "subject", "organization", "customer", "invoice_items", "totals"},
+				"properties": gin.H{
+					"invoice_number":    gin.H{"type": "string"},
+					"invoice_date":      gin.H{"type": "string"},
+					"subject":           gin.H{"type": "string"},
+					"your_reference":    gin.H{"type": "string"},
+					"introduction_text": gin.H{"type": "string"},
+					"organization":      gin.H{"type": "object"},
+					"customer":          gin.H{"type": "object"},
+					"invoice_items":     gin.H{"type": "array"},
+					"totals":            gin.H{"type": "object"},
+				},
+			},
+			"default_sample_data": gin.H{
+				"invoice_number":    "INV-2026-001",
+				"invoice_date":      "21.11.2026",
+				"subject":           "Kostenübernahme",
+				"your_reference":    "AZ-2026-001",
+				"introduction_text": "Für die folgenden Leistungen berechnen wir:",
+				"organization":      gin.H{"name": "Praxis Mustermann", "street_address": "Therapieweg 5"},
+				"customer":          gin.H{"name": "Schule Musterstadt", "address": "Schulweg 1"},
+				"invoice_items":     []interface{}{gin.H{"description": "Gruppenangebot", "number_units": 1.5, "unit_price": 150, "total_amount": 225}},
+				"totals":            gin.H{"net_total": 225, "tax_amount": 0, "gross_total": 225},
 			},
 		}))
 	default:

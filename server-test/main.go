@@ -1,10 +1,12 @@
 package main
 
 import (
+	"context"
 	"log"
 	"os"
 	"strings"
 
+	internaltenantservice "github.com/AgileExecutives/ae-framework/serverbase/internal/services"
 	email "github.com/AgileExecutives/ae-framework/serverbase/modules/email"
 	orgmod "github.com/AgileExecutives/ae-framework/serverbase/modules/organizations"
 	saas "github.com/AgileExecutives/ae-framework/serverbase/modules/saas"
@@ -14,6 +16,7 @@ import (
 	pkgconfig "github.com/AgileExecutives/ae-framework/serverbase/pkg/config"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/database"
+	"github.com/AgileExecutives/ae-framework/serverbase/pkg/repos"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/swagger"
 	servertestseed "github.com/AgileExecutives/ae-framework/serverbase/server-test/seed"
 	auditmod "github.com/AgileExecutives/ae-framework/shared-modules/audit"
@@ -32,6 +35,13 @@ import (
 func main() {
 	// Load .env from server-test directory if present so local dev overrides apply
 	loadLocalEnv()
+	appConfig := pkgconfig.Load()
+	appLogger := core.NewLoggerWithSettings(core.LogSettings{
+		Level:    appConfig.Logging.Level,
+		SQL:      appConfig.Logging.SQL,
+		HTTP:     appConfig.Logging.HTTP,
+		EventBus: appConfig.Logging.EventBus,
+	})
 
 	// create gin engine to satisfy existing core.Module expectations
 	gin.SetMode(gin.ReleaseMode)
@@ -41,15 +51,18 @@ func main() {
 	// Debug: print resolved config for email verification to help debug test failures
 	log.Printf("DEBUG: FEATURE_EMAIL_VERIFICATION resolved to %v", pkgconfig.Load().Email.RequireEmailVerification)
 	ginEngine := gin.New()
+	if appConfig.Logging.HTTP {
+		ginEngine.Use(gin.Logger())
+	}
 	// Do not auto-redirect requests that differ only by trailing slash — tests
 	// expect exact behavior for `/api/v1/static` vs `/api/v1/static/`.
 	ginEngine.RedirectTrailingSlash = false
 
 	// Create database connection. Postgres is the default; set USE_IN_MEMORY_DB=true
 	// to run the server-test harness against SQLite.
-	dbConfig := pkgconfig.Load().Database
+	dbConfig := appConfig.Database
 	normalizeDatabaseEnvCompatibility(&dbConfig)
-	db, err := database.ConnectWithAutoCreate(dbConfig)
+	db, err := database.ConnectWithAutoCreate(dbConfig, appLogger)
 	if err != nil {
 		log.Fatalf("failed to open database: %v", err)
 	}
@@ -57,19 +70,21 @@ func main() {
 	// Swagger doc registry – modules register their pre-generated JSON here during Initialize.
 	docRegistry := swagger.NewRegistry()
 
+	mr := sbmodule.NewRegistry()
+	coreRegistry := core.NewModuleRegistry()
+
 	// build a module context used by core modules
 	coreCtx := core.ModuleContext{
-		Router:       ginEngine,
-		DB:           db,
-		EventBus:     core.NewEventBus(),
-		Logger:       core.NewLogger(),
-		Auth:         &simpleAuthService{db: db},
-		TokenService: &simpleTokenService{},
-		DocRegistry:  docRegistry,
-		Services:     core.NewServiceRegistry(),
+		Router:         ginEngine,
+		DB:             db,
+		EventBus:       core.NewEventBusWithLogger(appLogger),
+		Logger:         appLogger,
+		Auth:           &simpleAuthService{db: db},
+		TokenService:   &simpleTokenService{},
+		DocRegistry:    docRegistry,
+		Services:       core.NewServiceRegistry(),
+		ModuleRegistry: coreRegistry,
 	}
-
-	mr := sbmodule.NewRegistry()
 
 	// All routes and swagger docs are registered by the modules themselves.
 	modules := []core.Module{
@@ -89,6 +104,18 @@ func main() {
 		// and a simple TemplateService. Keep it last so other modules' routes are
 		// available when templates are initialized if needed.
 		templates.NewTemplatesModule(),
+	}
+
+	tenantRepoFactory := repos.NewGormRepoFactory(db)
+	tenantService := internaltenantservice.NewTenantService(tenantRepoFactory.TenantRepo(), nil)
+	tenantService.SetEventBus(coreCtx.EventBus)
+	if err := coreCtx.Services.Register("tenant_service", tenantService); err != nil {
+		log.Fatalf("register tenant service: %v", err)
+	}
+	for _, module := range modules {
+		if err := coreRegistry.Register(module); err != nil {
+			log.Fatalf("register core module %s: %v", module.Name(), err)
+		}
 	}
 
 	if err := sbmodule.RegisterCoreModules(mr, modules, db, coreCtx); err != nil {
@@ -113,14 +140,17 @@ func main() {
 	// the standard http Handler from gin and registering it at root.
 	server.RegisterRoute("/", ginEngine)
 
-	// Seed test data used by HURL tests and the harness when the DB is empty.
-	if err := servertestseed.RunIfEmpty(db); err != nil {
-		log.Fatalf("server-test seed failed: %v", err)
-	}
-
 	// initialize modules against our server adapter
 	if err := mr.InitializeAll(server); err != nil {
 		log.Fatalf("module init failed: %v", err)
+	}
+	if err := coreCtx.EventBus.Start(context.Background()); err != nil {
+		log.Fatalf("start event bus: %v", err)
+	}
+
+	// Seed test data only after modules and event handlers are initialized.
+	if err := servertestseed.RunIfEmpty(db, coreCtx); err != nil {
+		log.Fatalf("server-test seed failed: %v", err)
 	}
 
 	// Register template contracts for all modules directly

@@ -6,6 +6,7 @@ import (
 
 	"github.com/AgileExecutives/ae-framework/serverbase/internal/models"
 	"github.com/AgileExecutives/ae-framework/serverbase/modules/tenant/repo"
+	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/testutils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,6 +22,29 @@ func setupTenantTest(t *testing.T) (*TenantService, *gorm.DB) {
 	repo := repo.NewGormTenantRepo(db)
 	svc := NewTenantService(repo, nil)
 	return svc, db
+}
+
+func TestTenantService_CreatePublishesTenantCreatedEvent(t *testing.T) {
+	svc, db := setupTenantTest(t)
+	defer testutils.CleanupTestDB(db)
+
+	bus := core.NewEventBus()
+	var received interface{}
+	if err := bus.Subscribe("tenant.created", func(event interface{}) error {
+		received = event
+		return nil
+	}, 100); err != nil {
+		t.Fatalf("subscribe tenant.created: %v", err)
+	}
+	svc.SetEventBus(bus)
+
+	tenant, err := svc.CreateTenant(context.Background(), models.TenantCreateRequest{
+		Name: "Event Tenant",
+		Slug: "event-tenant",
+	})
+	require.NoError(t, err)
+	require.NotNil(t, tenant)
+	assert.Equal(t, tenant.ID, received)
 }
 
 // ─── CreateTenantWithoutBucket ────────────────────────────────────────────────

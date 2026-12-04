@@ -9,6 +9,7 @@ import (
 	sbsettingsrepo "github.com/AgileExecutives/ae-framework/serverbase/pkg/settings/repository"
 	sbsettings "github.com/AgileExecutives/ae-framework/serverbase/pkg/settings/services"
 	"github.com/AgileExecutives/ae-framework/shared-modules/invoice/entities"
+	"github.com/AgileExecutives/ae-framework/shared-modules/invoice/workflow"
 	invoiceNumberService "github.com/AgileExecutives/ae-framework/shared-modules/invoice_number/services"
 )
 
@@ -24,8 +25,8 @@ func (s *InvoiceService) FinalizeInvoice(ctx context.Context, tenantID, invoiceI
 	}
 
 	// Precondition validation
-	if invoice.Status != entities.InvoiceStatusDraft {
-		return nil, errors.New("can only finalize invoices in draft status")
+	if err := workflow.ValidateFinalize(workflow.Status(invoice.Status)); err != nil {
+		return nil, err
 	}
 
 	if len(invoice.Items) == 0 {
@@ -104,8 +105,8 @@ func (s *InvoiceService) MarkAsSent(ctx context.Context, tenantID, invoiceID uin
 	}
 
 	// Validate status - can only mark finalized invoices as sent
-	if invoice.Status != entities.InvoiceStatusFinalized {
-		return nil, errors.New("can only mark finalized invoices as sent")
+	if err := workflow.ValidateMarkSent(workflow.Status(invoice.Status)); err != nil {
+		return nil, err
 	}
 
 	// Update invoice status to sent and set sent_at timestamp
@@ -138,8 +139,8 @@ func (s *InvoiceService) MarkAsPaidWithAmount(ctx context.Context, tenantID, inv
 	}
 
 	// Validate status - can mark sent or overdue invoices as paid
-	if invoice.Status != entities.InvoiceStatusSent && invoice.Status != entities.InvoiceStatusOverdue {
-		return nil, errors.New("can only mark sent or overdue invoices as paid")
+	if err := workflow.ValidateMarkPaid(workflow.Status(invoice.Status)); err != nil {
+		return nil, err
 	}
 
 	// Update invoice status to paid
@@ -267,24 +268,17 @@ func (s *InvoiceService) CheckOverdueInvoices(ctx context.Context) error {
 
 // validateVAT validates VAT configuration on invoice items
 func (s *InvoiceService) validateVAT(invoice *entities.Invoice) error {
-	for _, item := range invoice.Items {
-		// If VAT exempt, must have exemption text
-		if item.VATExempt && item.VATExemptionText == "" {
-			return fmt.Errorf("VAT exempt items must have exemption text (item: %s)", item.Description)
-		}
-
-		// If not exempt, VAT rate should be set
-		if !item.VATExempt && item.VATRate == 0 {
-			return fmt.Errorf("non-exempt items must have VAT rate configured (item: %s)", item.Description)
-		}
-
-		// VAT rate should be reasonable (0-100%)
-		if item.VATRate < 0 || item.VATRate > 100 {
-			return fmt.Errorf("invalid VAT rate %v%% for item: %s", item.VATRate, item.Description)
+	lines := make([]workflow.VATLine, len(invoice.Items))
+	for i, item := range invoice.Items {
+		lines[i] = workflow.VATLine{
+			Description:   item.Description,
+			NetAmount:     item.Amount,
+			Rate:          item.VATRate,
+			Exempt:        item.VATExempt,
+			ExemptionText: item.VATExemptionText,
 		}
 	}
-
-	return nil
+	return workflow.ValidateVATLines(lines)
 }
 
 // validateInvoice validates business rules for an invoice

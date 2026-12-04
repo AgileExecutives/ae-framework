@@ -253,6 +253,14 @@ func (r *moduleRegistry) initializeModule(name string) error {
 		if err := r.context.EventBus.Subscribe(handler.EventType(), handler.Handle, handler.Priority()); err != nil {
 			return fmt.Errorf("failed to register event handler for %s: %w", handler.EventType(), err)
 		}
+		if r.context.Logger != nil {
+			r.context.Logger.With("category", "eventbus").Info(
+				"eventbus handler registered",
+				"module", name,
+				"event_type", handler.EventType(),
+				"priority", handler.Priority(),
+			)
+		}
 	}
 
 	r.initialized[name] = true

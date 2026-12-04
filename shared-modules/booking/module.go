@@ -3,10 +3,14 @@ package booking
 import (
 	"context"
 	"embed"
+	"errors"
+	"fmt"
 
+	templateentities "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/entities"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
 	"github.com/gin-gonic/gin"
 	"github.com/golang-jwt/jwt/v5"
+	"gorm.io/datatypes"
 	"gorm.io/gorm"
 
 	templateServices "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/services"
@@ -196,6 +200,25 @@ func (m *Module) RegisterContracts(ctx core.ModuleContext, tenantID uint) error 
 		if err := registrar.RegisterContractFromBytes(tenantID, "booking", file.Name(), content); err != nil {
 			return err
 		}
+	}
+	template := templateentities.Template{
+		TenantID: tenantID, Module: "booking", TemplateKey: "booking_confirmation",
+		Channel: templateentities.ChannelEmail, Name: "Booking Confirmation Email",
+		Description: "Default booking confirmation email",
+		StorageKey:  "server-test/templates/booking_confirmation.html",
+		Version:     1, IsActive: true, IsDefault: true,
+		Variables:    datatypes.JSON([]byte(`["CustomerFirstName","CustomerLastName","ServiceName","BookingReference","TotalAmount","Currency"]`)),
+		SampleData:   datatypes.JSON([]byte(`{"CustomerFirstName":"Test","CustomerLastName":"Customer","ServiceName":"Test Service","BookingReference":"BK-2024-001","TotalAmount":100,"Currency":"EUR"}`)),
+		TemplateType: "email",
+	}
+	var existing templateentities.Template
+	err = ctx.DB.Where("tenant_id = ? AND module = ? AND template_key = ?", tenantID, "booking", "booking_confirmation").First(&existing).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		if err := ctx.DB.Create(&template).Error; err != nil {
+			return fmt.Errorf("create booking default template: %w", err)
+		}
+	} else if err != nil {
+		return fmt.Errorf("look up booking default template: %w", err)
 	}
 	return nil
 }
