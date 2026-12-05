@@ -32,19 +32,22 @@ func NewBookingServiceWithRepoAndDB(r repo.BookingRepo, db *gorm.DB) *BookingSer
 
 // ClientInfo represents simplified client information returned to handlers
 type ClientInfo struct {
-	ID               uint       `json:"id"`
-	FirstName        string     `json:"first_name"`
-	LastName         string     `json:"last_name"`
-	Email            string     `json:"email"`
-	Phone            string     `json:"phone"`
-	DateOfBirth      *time.Time `json:"date_of_birth,omitempty"`
-	Gender           string     `json:"gender,omitempty"`
-	PrimaryLanguage  string     `json:"primary_language,omitempty"`
-	StreetAddress    string     `json:"street_address,omitempty"`
-	Zip              string     `json:"zip,omitempty"`
-	City             string     `json:"city,omitempty"`
-	Status           string     `json:"status"`
-	OrganizationName string     `json:"organization_name,omitempty"`
+	ID                   uint       `json:"id"`
+	FirstName            string     `json:"first_name"`
+	LastName             string     `json:"last_name"`
+	Email                string     `json:"email"`
+	Phone                string     `json:"phone"`
+	DateOfBirth          *time.Time `json:"date_of_birth,omitempty"`
+	Gender               string     `json:"gender,omitempty"`
+	PrimaryLanguage      string     `json:"primary_language,omitempty"`
+	StreetAddress        string     `json:"street_address,omitempty"`
+	Zip                  string     `json:"zip,omitempty"`
+	City                 string     `json:"city,omitempty"`
+	Status               string     `json:"status"`
+	OrganizationName     string     `json:"organization_name,omitempty"`
+	ApprovedUnits        *int       `json:"approved_units,omitempty"`
+	ApprovalRemaining    int        `json:"approval_remaining"`
+	ProviderApprovalDate *time.Time `json:"-"`
 }
 
 // GetClientInfo fetches basic client information by id and tenant. Uses DB when available.
@@ -55,11 +58,27 @@ func (s *BookingService) GetClientInfo(clientID, tenantID uint) (*ClientInfo, er
 
 	var client ClientInfo
 	err := s.db.Table("clients").
-		Select("id, first_name, last_name, email, phone, date_of_birth, gender, primary_language, street_address, zip, city, status").
+		Select("id, first_name, last_name, email, phone, date_of_birth, gender, primary_language, street_address, zip, city, status, approved_units, provider_approval_date").
 		Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", clientID, tenantID).
 		First(&client).Error
 	if err != nil {
 		return nil, err
+	}
+	if client.ApprovedUnits != nil {
+		query := s.db.Table("sessions").
+			Select("COALESCE(SUM(number_units), 0)").
+			Where("tenant_id = ? AND client_id = ? AND status IN ?", tenantID, clientID,
+				[]string{"scheduled", "re-scheduled", "conducted", "invoice-draft", "billed"})
+		if client.ProviderApprovalDate != nil {
+			query = query.Where("original_date >= ?", *client.ProviderApprovalDate)
+		}
+		var bookedUnits int
+		if err := query.Scan(&bookedUnits).Error; err == nil {
+			client.ApprovalRemaining = *client.ApprovedUnits - bookedUnits
+			if client.ApprovalRemaining < 0 {
+				client.ApprovalRemaining = 0
+			}
+		}
 	}
 	return &client, nil
 }
@@ -105,6 +124,7 @@ func (s *BookingService) CreateConfiguration(req entities.CreateBookingTemplateR
 		BlockDates:          req.BlockDates,
 		AllowSchoolHolidays: req.AllowSchoolHolidays,
 		AllowedStartMinutes: entities.MinutesArray(req.AllowedStartMinutes),
+		IgnoreApprovalUnits: req.IgnoreApprovalUnits,
 	}
 
 	if s.repo != nil {
@@ -269,6 +289,9 @@ func (s *BookingService) UpdateConfiguration(id uint, tenantID uint, req entitie
 	}
 	if req.AllowedStartMinutes != nil {
 		config.AllowedStartMinutes = entities.MinutesArray(req.AllowedStartMinutes)
+	}
+	if req.IgnoreApprovalUnits != nil {
+		config.IgnoreApprovalUnits = req.IgnoreApprovalUnits
 	}
 
 	if s.repo != nil {

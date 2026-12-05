@@ -23,6 +23,7 @@ type CreateBookingTemplateRequest struct {
 	// Allowed start minute marks within an hour (e.g., [0,15,30,45]). Optional. Empty means all minute marks permitted.
 	// swagger:example [0,15,30,45]
 	AllowedStartMinutes []int `json:"allowed_start_minutes,omitempty"`
+	IgnoreApprovalUnits *bool `json:"ignore_approval_units,omitempty"`
 }
 
 // UpdateBookingTemplateRequest represents the request to update a booking template
@@ -46,6 +47,7 @@ type UpdateBookingTemplateRequest struct {
 	// Allowed start minute marks within an hour (e.g., [0,15,30,45]). Optional. Empty means all minute marks permitted.
 	// swagger:example [0,15,30,45]
 	AllowedStartMinutes []int `json:"allowed_start_minutes,omitempty"`
+	IgnoreApprovalUnits *bool `json:"ignore_approval_units,omitempty"`
 }
 
 // BookingTemplateResponse represents the response for a booking template
@@ -72,6 +74,7 @@ type BookingTemplateResponse struct {
 	// Allowed start minute marks within an hour (e.g., [0,15,30,45]). Empty when all allowed.
 	// swagger:example [0,15,30,45]
 	AllowedStartMinutes []int  `json:"allowed_start_minutes"`
+	IgnoreApprovalUnits *bool  `json:"ignore_approval_units,omitempty"`
 	CreatedAt           string `json:"created_at"`
 	UpdatedAt           string `json:"updated_at"`
 }
@@ -104,7 +107,8 @@ func (bc *BookingTemplate) ToResponse() BookingTemplateResponse {
 			}
 			return []int(bc.AllowedStartMinutes)
 		}(),
-		CreatedAt: bc.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		UpdatedAt: bc.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		IgnoreApprovalUnits: bc.IgnoreApprovalUnits,
+		CreatedAt:           bc.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		UpdatedAt:           bc.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
 }

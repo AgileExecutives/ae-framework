@@ -52,6 +52,7 @@ type BookingTemplate struct {
 	// Allowed start minute marks within an hour (e.g., [0,15,30,45]).
 	// Empty means all minute marks are allowed based on slot cadence.
 	AllowedStartMinutes MinutesArray `gorm:"type:jsonb" json:"allowed_start_minutes,omitempty"`
+	IgnoreApprovalUnits *bool        `gorm:"default:false" json:"ignore_approval_units,omitempty"`
 }
 
 // IntervalType represents allowed booking intervals
