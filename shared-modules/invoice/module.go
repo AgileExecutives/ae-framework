@@ -11,6 +11,9 @@ import (
 	templateentities "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/entities"
 	templateServices "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/services"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
+	documentEntities "github.com/AgileExecutives/ae-framework/shared-modules/documents/entities"
+	documentServices "github.com/AgileExecutives/ae-framework/shared-modules/documents/services"
+	documentStorage "github.com/AgileExecutives/ae-framework/shared-modules/documents/services/storage"
 	"github.com/AgileExecutives/ae-framework/shared-modules/invoice/entities"
 	"github.com/AgileExecutives/ae-framework/shared-modules/invoice/handlers"
 	repo "github.com/AgileExecutives/ae-framework/shared-modules/invoice/repo"
@@ -136,11 +139,63 @@ func (m *CoreModule) RegisterContracts(ctx core.ModuleContext, tenantID uint) er
 		}
 		break
 	}
+	storageKey := "server-test/templates/invoice.html"
+	candidates := []string{
+		filepath.Join("server-test", "templates", "invoice.html"),
+		filepath.Join("..", "server-test", "templates", "invoice.html"),
+		filepath.Join("..", "..", "server-test", "templates", "invoice.html"),
+		filepath.Join("..", "backend", "startupseed", "pdf_templates", "invoice.html"),
+		filepath.Join("..", "backend", "startupseed", "pdf_templates", "std_invoice.html"),
+		filepath.Join("..", "..", "unburdy", "backend", "startupseed", "pdf_templates", "invoice.html"),
+	}
+	for _, candidate := range candidates {
+		content, readErr := os.ReadFile(candidate)
+		if readErr != nil {
+			continue
+		}
+		key := "templates/invoice.html"
+		var storage documentStorage.DocumentStorage
+		var documents *documentServices.DocumentService
+		if ctx.Services != nil {
+			if raw, ok := ctx.Services.Get("document-storage"); ok {
+				storage, _ = raw.(documentStorage.DocumentStorage)
+			}
+			if raw, ok := ctx.Services.Get("document_service"); ok {
+				documents, _ = raw.(*documentServices.DocumentService)
+			}
+		}
+		if documents != nil {
+			document, storeErr := documents.StoreDocument(context.Background(), tenantID, 1, documentEntities.StoreDocumentRequest{
+				DocumentType:  "template",
+				ReferenceType: "template",
+				FileName:      "invoice.html",
+				Path:          key,
+				Content:       content,
+				ContentType:   "text/html",
+				Metadata:      map[string]string{"tenant_id": fmt.Sprintf("%d", tenantID), "kind": "template", "module": "invoice"},
+				Tags:          []string{"template", "invoice"},
+			})
+			if storeErr == nil {
+				storageKey = document.StorageKey
+			}
+		} else if storage != nil {
+			if _, storeErr := storage.Store(context.Background(), documentStorage.StoreRequest{
+				Bucket:      fmt.Sprintf("tenant-%04d", tenantID),
+				Key:         key,
+				Data:        content,
+				ContentType: "text/html",
+				Metadata:    map[string]string{"tenant_id": fmt.Sprintf("%d", tenantID), "kind": "template", "module": "invoice"},
+			}); storeErr == nil {
+				storageKey = key
+			}
+		}
+		break
+	}
 	template := templateentities.Template{
 		TenantID: tenantID, Module: "invoice", TemplateKey: "invoice",
 		Channel: templateentities.ChannelPDF, Name: "Invoice PDF",
 		Description: "Default invoice PDF template",
-		StorageKey:  "server-test/templates/invoice.html",
+		StorageKey:  storageKey,
 		Version:     1, IsActive: true, IsDefault: true,
 		Variables:    datatypes.JSON([]byte(`["Customer","InvoiceData","OrganizationData"]`)),
 		SampleData:   datatypes.JSON([]byte(`{"Customer":{"Name":"Test Customer"},"InvoiceData":{"InvoiceNumber":"INV-2024-001","Total":1000},"OrganizationData":{"Name":"Test Organization"}}`)),
@@ -152,6 +207,9 @@ func (m *CoreModule) RegisterContracts(ctx core.ModuleContext, tenantID uint) er
 		if err := ctx.DB.Create(&template).Error; err != nil {
 			return fmt.Errorf("create invoice default template: %w", err)
 		}
+		ctx.DB.Model(&documentEntities.Document{}).
+			Where("tenant_id = ? AND storage_key = ?", tenantID, template.StorageKey).
+			Updates(map[string]interface{}{"reference_type": "template", "reference_id": template.ID})
 	} else if err != nil {
 		return fmt.Errorf("look up invoice default template: %w", err)
 	}

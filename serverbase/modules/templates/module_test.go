@@ -6,6 +6,7 @@ import (
 	"html/template"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"testing"
 
@@ -34,9 +35,9 @@ func TestTemplateRoutesExposeSeededDefaultAndContractAlias(t *testing.T) {
 		t.Fatalf("initialize templates module: %v", err)
 	}
 
-	// Seed default templates for tenant 1
+	// Seed an owning-module template for this route test
 	if err := registerTemplatesForTenant(ctx, 1); err != nil {
-		t.Fatalf("register templates for tenant: %v", err)
+		t.Fatalf("register tenant contracts callback: %v", err)
 	}
 
 	// Register contracts for testing
@@ -44,6 +45,15 @@ func TestTemplateRoutesExposeSeededDefaultAndContractAlias(t *testing.T) {
 	welcomeJSON := []byte(`{"type":"object","properties":{"User":{"type":"object"}},"template_key":"welcome"}`)
 	if err := registrar.RegisterContractFromBytes(1, "user", "welcome-contract.json", welcomeJSON); err != nil {
 		t.Fatalf("register welcome contract: %v", err)
+	}
+	welcome := templateentities.Template{
+		TenantID: 1, Module: "user", TemplateKey: "welcome",
+		Channel: templateentities.ChannelEmail, Name: "Welcome Email",
+		TemplateType: "email", IsActive: true, IsDefault: true,
+		StorageKey: "server-test/templates/welcome.html",
+	}
+	if err := db.Create(&welcome).Error; err != nil {
+		t.Fatalf("seed owning-module welcome template: %v", err)
 	}
 
 	for _, routeProvider := range mod.Routes() {
@@ -66,8 +76,8 @@ func TestTemplateModuleSeedsDatabaseDefaults(t *testing.T) {
 		t.Fatalf("initialize templates module with db: %v", err)
 	}
 
-	// Module now performs per-tenant seeding via RegisterContracts callbacks.
-	// Call the helper to seed tenant-scoped templates for tenant ID 1.
+	// The templates module callback deliberately no longer seeds templates.
+	// Owning modules seed tenant-scoped templates.
 	if err := registerTemplatesForTenant(ctx, 1); err != nil {
 		t.Fatalf("register templates for tenant: %v", err)
 	}
@@ -84,6 +94,15 @@ func TestTemplateModuleSeedsDatabaseDefaults(t *testing.T) {
 	passwordResetJSON := []byte(`{"type":"object","properties":{"Reset":{"type":"object"}},"template_key":"password_reset"}`)
 	if err := registrar.RegisterContractFromBytes(1, "user", "password_reset-contract.json", passwordResetJSON); err != nil {
 		t.Fatalf("register password_reset contract: %v", err)
+	}
+	welcome := templateentities.Template{
+		TenantID: 1, Module: "user", TemplateKey: "welcome",
+		Channel: templateentities.ChannelEmail, Name: "Welcome Email",
+		TemplateType: "email", IsActive: true, IsDefault: true,
+		StorageKey: "server-test/templates/welcome.html",
+	}
+	if err := db.Create(&welcome).Error; err != nil {
+		t.Fatalf("seed owning-module welcome template: %v", err)
 	}
 
 	var templateCount int64
@@ -102,11 +121,11 @@ func TestTemplateModuleSeedsDatabaseDefaults(t *testing.T) {
 		t.Fatal("expected default template contracts to be seeded")
 	}
 
-	var welcome templateentities.Template
-	if err := db.Where("template_key = ?", "welcome").First(&welcome).Error; err != nil {
+	var loadedWelcome templateentities.Template
+	if err := db.Where("template_key = ?", "welcome").First(&loadedWelcome).Error; err != nil {
 		t.Fatalf("load welcome template: %v", err)
 	}
-	if welcome.Name == "" {
+	if loadedWelcome.Name == "" {
 		t.Fatal("welcome template record was not seeded")
 	}
 }
@@ -304,6 +323,120 @@ func TestTemplatePreviewRendersUnsavedContent(t *testing.T) {
 	}
 	if !bytes.Contains(recorder.Body.Bytes(), []byte("Hello Mia")) {
 		t.Fatalf("preview did not render unsaved content: %s", recorder.Body.String())
+	}
+}
+
+func TestValidateTemplateVariablesAllowsCanonicalWelcomeFieldsForLegacyContract(t *testing.T) {
+	schema := datatypes.JSON([]byte(`{"type":"object","properties":{"X":{"type":"string"}},"template_key":"welcome"}`))
+	content := `<p>{{.OrganizationName}}</p><p>{{.Email}}</p><p>{{.Username}}</p>`
+	valid, errs := validateTemplateVariables(schema, content, "welcome")
+	if !valid {
+		t.Fatalf("expected canonical welcome variables with legacy contract to be valid: %v", errs)
+	}
+}
+
+func TestValidateTemplateVariablesSupportsNestedAndRangePaths(t *testing.T) {
+	schema := datatypes.JSON([]byte(`{
+		"type":"object",
+		"properties":{
+			"logo":{"type":"object","properties":{"url":{"type":"string"}}},
+			"organization":{"type":"object","properties":{"name":{"type":"string"},"bank_account":{"type":"object","properties":{"name":{"type":"string"}}}}},
+			"customer":{"type":"object","properties":{"name":{"type":"string"},"department":{"type":"string"},"contact_person":{"type":"string"},"address":{"type":"string"},"address_ext":{"type":"string"},"zip":{"type":"string"},"city":{"type":"string"},"country":{"type":"string"}}},
+			"invoice_items":{"type":"array","items":{"type":"object","properties":{"description":{"type":"string"},"number_units":{"type":"number"},"total_amount":{"type":"number"}}}}
+		}
+	}`))
+	content := `{{if .logo}}<img src="{{.logo.url}}">{{end}}
+	<strong>{{.organization.name}}</strong>
+	{{.organization.bank_account.name}}
+	{{with .customer}}{{.name}} {{.department}} {{.contact_person}} {{.address}} {{.address_ext}} {{.zip}} {{.city}} {{.country}}{{end}}
+	{{range .invoice_items}}{{.description}} {{.number_units}} {{.total_amount}}{{end}}`
+
+	valid, errs := validateTemplateVariables(schema, content)
+	if !valid {
+		t.Fatalf("expected nested template variables to be valid: %v", errs)
+	}
+
+	valid, errs = validateTemplateVariables(schema, `{{.unknown.field}}`)
+	if valid {
+		t.Fatal("expected unknown nested template variable to be rejected")
+	}
+	if len(errs) != 1 {
+		t.Fatalf("expected one validation error, got %v", errs)
+	}
+}
+
+func TestReadStorageKeyFallsBackToInvoiceSeed(t *testing.T) {
+	originalWD, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("get working directory: %v", err)
+	}
+	tmpDir := t.TempDir()
+	pdfDir := tmpDir + "/startupseed/pdf_templates"
+	if err := os.MkdirAll(pdfDir, 0o755); err != nil {
+		t.Fatalf("create seed directory: %v", err)
+	}
+	if err := os.WriteFile(pdfDir+"/std_invoice.html", []byte("<h1>Invoice</h1>"), 0o644); err != nil {
+		t.Fatalf("write seed template: %v", err)
+	}
+	if err := os.Chdir(tmpDir); err != nil {
+		t.Fatalf("change working directory: %v", err)
+	}
+	t.Cleanup(func() { _ = os.Chdir(originalWD) })
+
+	content, err := readStorageKey("templates/invoice.html")
+	if err != nil {
+		t.Fatalf("read invoice fallback: %v", err)
+	}
+	if !strings.Contains(content, "Invoice") {
+		t.Fatalf("unexpected invoice fallback content: %s", content)
+	}
+}
+
+func TestTemplatePreviewLoadsContentByTemplateID(t *testing.T) {
+	gin.SetMode(gin.TestMode)
+	router := gin.New()
+	mod := NewTemplatesModule()
+	db, err := gorm.Open(sqlite.Open(":memory:"), &gorm.Config{})
+	if err != nil {
+		t.Fatalf("open sqlite db: %v", err)
+	}
+	ctx := core.ModuleContext{DB: db}
+	if err := mod.Initialize(ctx); err != nil {
+		t.Fatalf("initialize templates module: %v", err)
+	}
+
+	tmpFile := t.TempDir() + "/invoice.html"
+	if err := os.WriteFile(tmpFile, []byte("<h1>{{.subject}}</h1>"), 0o644); err != nil {
+		t.Fatalf("write template content: %v", err)
+	}
+	record := templateentities.Template{
+		TenantID:    1,
+		Module:      "client-management",
+		TemplateKey: "invoice",
+		Channel:     templateentities.ChannelPDF,
+		Name:        "Invoice",
+		StorageKey:  tmpFile,
+		IsActive:    true,
+		IsDefault:   true,
+	}
+	if err := db.Create(&record).Error; err != nil {
+		t.Fatalf("create template record: %v", err)
+	}
+	for _, routeProvider := range mod.Routes() {
+		routeProvider.RegisterRoutes(router.Group("/api/v1"), ctx)
+	}
+
+	body := bytes.NewBufferString(fmt.Sprintf(`{"template_id":%d,"data":{"subject":"Kostenübernahme"}}`, record.ID))
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/templates/preview", body)
+	request.Header.Set("Content-Type", "application/json")
+	recorder := httptest.NewRecorder()
+	router.ServeHTTP(recorder, request)
+
+	if recorder.Code != http.StatusOK {
+		t.Fatalf("preview returned %d: %s", recorder.Code, recorder.Body.String())
+	}
+	if !bytes.Contains(recorder.Body.Bytes(), []byte("Kostenübernahme")) {
+		t.Fatalf("preview did not load template content: %s", recorder.Body.String())
 	}
 }
 

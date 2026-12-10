@@ -26,4 +26,10 @@ func TestStoreDocument_WithInMemoryRepo(t *testing.T) {
 	doc, err := svc.StoreDocument(context.Background(), 1, 2, req)
 	assert.NoError(t, err)
 	assert.Equal(t, "test.pdf", doc.FileName)
+	assert.Equal(t, "tenant-0001", doc.StorageBucket)
+	assert.Equal(t, "test.pdf", doc.StorageKey)
+
+	content, err := svc.GetDocumentContent(context.Background(), doc.ID, 1)
+	assert.NoError(t, err)
+	assert.Equal(t, []byte("hello"), content)
 }

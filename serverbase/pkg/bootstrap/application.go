@@ -406,6 +406,8 @@ func (app *Application) registerContracts() error {
 	return nil
 }
 
+const startupSeedSuperAdminRole = "super-admin"
+
 // seedDatabase seeds the configured initial admin user.
 func (app *Application) seedDatabase() error {
 	adminEmail := strings.TrimSpace(os.Getenv("ADMIN_EMAIL"))
@@ -526,7 +528,7 @@ func (app *Application) seedDatabase() error {
 			Username: username, Email: adminEmail, PasswordHash: string(passwordHash),
 			FirstName: firstName, LastName: lastName,
 			TenantID: tenant.ID, OrganizationID: organization.ID,
-			Role: "admin", Active: true, EmailVerified: true,
+			Role: startupSeedSuperAdminRole, Active: true, EmailVerified: true,
 			EmailVerifiedAt: &now,
 		}
 		if err := authService.SaveUser(context.Background(), &user); err != nil {

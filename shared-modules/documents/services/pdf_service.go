@@ -174,16 +174,16 @@ func (s *PDFService) saveDocument(
 	}
 
 	// Generate storage key
-	storageKey := fmt.Sprintf("tenants/%d/documents/%s/%s_%d.pdf",
-		tenantID,
+	storageKey := fmt.Sprintf("documents/%s/%s_%d.pdf",
 		documentType,
 		baseFilename,
 		time.Now().Unix(),
 	)
+	bucketName := tenantBucketName(tenantID)
 
 	// Store in MinIO
 	_, err := s.storage.Store(ctx, storage.StoreRequest{
-		Bucket:      "documents",
+		Bucket:      bucketName,
 		Key:         storageKey,
 		Data:        pdfData,
 		ContentType: "application/pdf",
@@ -211,20 +211,20 @@ func (s *PDFService) saveDocument(
 		DocumentType:  documentType,
 		ContentType:   "application/pdf",
 		FileSizeBytes: int64(len(pdfData)),
-		StorageBucket: "documents",
+		StorageBucket: bucketName,
 		StorageKey:    storageKey,
 		Metadata:      metadataJSON,
 	}
 
 	if s.repo != nil {
 		if err := s.repo.Create(ctx, doc); err != nil {
-			s.storage.Delete(ctx, "documents", storageKey)
+			s.storage.Delete(ctx, bucketName, storageKey)
 			return nil, fmt.Errorf("failed to create document record: %w", err)
 		}
 	} else {
 		if err := s.db.Create(doc).Error; err != nil {
 			// Rollback storage if DB insert fails
-			s.storage.Delete(ctx, "documents", storageKey)
+			s.storage.Delete(ctx, bucketName, storageKey)
 			return nil, fmt.Errorf("failed to create document record: %w", err)
 		}
 	}

@@ -27,6 +27,15 @@ type MinIOConfig struct {
 	Region          string
 }
 
+// MockMinIOStorage is an in-memory implementation used for tests and local
+// development. It implements the same DocumentStorage contract as MinIOStorage.
+type MockMinIOStorage = InMemoryStorage
+
+// NewMockMinIOStorage creates the in-memory MinIO implementation.
+func NewMockMinIOStorage() *MockMinIOStorage {
+	return NewInMemoryStorage()
+}
+
 // NewMinIOStorage creates a new MinIO storage client
 func NewMinIOStorage(config MinIOConfig) (*MinIOStorage, error) {
 	client, err := minio.New(config.Endpoint, &minio.Options{

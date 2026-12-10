@@ -1119,7 +1119,6 @@ export interface components {
       first_name?: string;
       gender?: string;
       id?: number;
-      invoiced_individually?: boolean;
       is_self_payer?: boolean;
       last_name?: string;
       notes?: string;
@@ -1165,7 +1164,6 @@ export interface components {
       first_name?: string;
       gender?: string;
       id?: number;
-      invoiced_individually?: boolean;
       is_self_payer?: boolean;
       last_name?: string;
       notes?: string;
@@ -1332,7 +1330,6 @@ export interface components {
       /** @example male */
       gender?: string;
       /** @example false */
-      invoiced_individually?: boolean;
       /** @example false */
       is_self_payer?: boolean;
       /** @example Doe */
@@ -1946,7 +1943,6 @@ export interface components {
       /** @example male */
       gender?: string;
       /** @example false */
-      invoiced_individually?: boolean;
       /** @example false */
       is_self_payer?: boolean;
       /** @example Doe */

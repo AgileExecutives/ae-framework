@@ -1,0 +1,16 @@
+{
+  "template_key": "subscription_notification",
+  "module": "notification",
+  "channel": "EMAIL",
+  "variable_schema": {
+    "type": "object",
+    "properties": {
+      "recipient_name": {"type": "string"},
+      "notification_text": {"type": "string"}
+    }
+  },
+  "default_sample_data": {
+    "recipient_name": "Test User",
+    "notification_text": "Your subscription was updated"
+  }
+}

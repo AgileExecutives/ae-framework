@@ -1,0 +1,24 @@
+{
+  "template_key": "email_verification",
+  "module": "user",
+  "channel": "EMAIL",
+  "variable_schema": {
+    "type": "object",
+    "properties": {
+      "FirstName": {"type": "string"},
+      "OrganizationName": {"type": "string"},
+      "Email": {"type": "string"},
+      "Username": {"type": "string"},
+      "VerificationURL": {"type": "string"},
+      "VerificationCode": {"type": "string"}
+    }
+  },
+  "default_sample_data": {
+    "FirstName": "Test",
+    "OrganizationName": "Server Test Organization",
+    "Email": "test@example.com",
+    "Username": "test-user",
+    "VerificationURL": "http://localhost:5173/verify",
+    "VerificationCode": "123456"
+  }
+}

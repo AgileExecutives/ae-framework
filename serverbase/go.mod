@@ -31,11 +31,15 @@ require (
 	github.com/bytedance/sonic v1.15.0 // indirect
 	github.com/bytedance/sonic/loader v0.5.0 // indirect
 	github.com/cespare/xxhash/v2 v2.3.0 // indirect
+	github.com/chromedp/cdproto v0.0.0-20250803210736-d308e07a266d // indirect
+	github.com/chromedp/chromedp v0.14.2 // indirect
+	github.com/chromedp/sysutil v1.1.0 // indirect
 	github.com/cloudwego/base64x v0.1.6 // indirect
 	github.com/davecgh/go-spew v1.1.1 // indirect
 	github.com/dustin/go-humanize v1.0.1 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.12 // indirect
 	github.com/gin-contrib/sse v1.1.0 // indirect
+	github.com/go-json-experiment/json v0.0.0-20250725192818-e39067aee2d2 // indirect
 	github.com/go-openapi/jsonpointer v0.19.5 // indirect
 	github.com/go-openapi/jsonreference v0.19.6 // indirect
 	github.com/go-openapi/spec v0.20.4 // indirect
@@ -44,6 +48,9 @@ require (
 	github.com/go-playground/universal-translator v0.18.1 // indirect
 	github.com/go-playground/validator/v10 v10.30.1 // indirect
 	github.com/go-sql-driver/mysql v1.8.1 // indirect
+	github.com/gobwas/httphead v0.1.0 // indirect
+	github.com/gobwas/pool v0.2.1 // indirect
+	github.com/gobwas/ws v1.4.0 // indirect
 	github.com/goccy/go-json v0.10.5 // indirect
 	github.com/goccy/go-yaml v1.19.2 // indirect
 	github.com/jackc/pgpassfile v1.0.0 // indirect
@@ -98,11 +105,16 @@ replace github.com/AgileExecutives/ae-framework/shared-modules/invoice => ../sha
 
 replace github.com/AgileExecutives/ae-framework/shared-modules/booking => ../shared-modules/booking
 
-// Local shared-modules used during development
-require github.com/AgileExecutives/ae-framework/shared-modules/organization v0.0.0
+require (
+	github.com/AgileExecutives/ae-framework/shared-modules/documents v0.0.0
+	// Local shared-modules used during development
+	github.com/AgileExecutives/ae-framework/shared-modules/organization v0.0.0
+)
 
 replace github.com/AgileExecutives/ae-framework/shared-modules/organization => ../shared-modules/organization
 
 replace github.com/AgileExecutives/ae-framework/shared-modules/invoice_number => ../shared-modules/invoice_number
 
 replace github.com/AgileExecutives/ae-framework/shared-modules/pdf => ../shared-modules/pdf
+
+replace github.com/AgileExecutives/ae-framework/shared-modules/documents => ../shared-modules/documents

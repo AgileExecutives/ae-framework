@@ -21,6 +21,10 @@ type DocumentService struct {
 	repo    repo.DocumentRepo
 }
 
+func tenantBucketName(tenantID uint) string {
+	return fmt.Sprintf("tenant-%04d", tenantID)
+}
+
 // NewDocumentService creates a new document service
 func NewDocumentService(db *gorm.DB, storage storage.DocumentStorage) *DocumentService {
 	return &DocumentService{
@@ -40,12 +44,12 @@ func (s *DocumentService) StoreDocument(ctx context.Context, tenantID, userID ui
 	hash := sha256.Sum256(req.Content)
 	checksum := hex.EncodeToString(hash[:])
 
-	// Generate storage key with tenant isolation
-	storageKey := fmt.Sprintf("tenants/%d/%s", tenantID, req.Path)
+	bucketName := tenantBucketName(tenantID)
+	storageKey := req.Path
 
 	// Upload to storage
 	_, err := s.storage.Store(ctx, storage.StoreRequest{
-		Bucket:      req.Bucket,
+		Bucket:      bucketName,
 		Key:         storageKey,
 		Data:        req.Content,
 		ContentType: req.ContentType,
@@ -79,7 +83,7 @@ func (s *DocumentService) StoreDocument(ctx context.Context, tenantID, userID ui
 		ReferenceID:    req.ReferenceID,
 		FileName:       req.FileName,
 		StorageKey:     storageKey,
-		StorageBucket:  req.Bucket,
+		StorageBucket:  bucketName,
 		FileSizeBytes:  int64(len(req.Content)),
 		ContentType:    req.ContentType,
 		Checksum:       checksum,
@@ -90,7 +94,7 @@ func (s *DocumentService) StoreDocument(ctx context.Context, tenantID, userID ui
 	if s.repo != nil {
 		if err := s.repo.Create(ctx, document); err != nil {
 			// Rollback: delete from storage
-			s.storage.Delete(ctx, req.Bucket, storageKey)
+			s.storage.Delete(ctx, bucketName, storageKey)
 			return nil, fmt.Errorf("failed to create document record: %w", err)
 		}
 		return document, nil
@@ -98,7 +102,7 @@ func (s *DocumentService) StoreDocument(ctx context.Context, tenantID, userID ui
 
 	if err := s.db.Create(document).Error; err != nil {
 		// Rollback: delete from storage
-		s.storage.Delete(ctx, req.Bucket, storageKey)
+		s.storage.Delete(ctx, bucketName, storageKey)
 		return nil, fmt.Errorf("failed to create document record: %w", err)
 	}
 

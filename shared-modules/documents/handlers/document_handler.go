@@ -56,7 +56,6 @@ func (h *DocumentHandler) GetSwaggerTags() []string {
 // @Produce json
 // @Param file formData file true "Document file to upload"
 // @Param document_type formData string true "Document type (invoice, contract, report, etc.)"
-// @Param bucket formData string false "Storage bucket (default: documents)"
 // @Param path formData string false "Storage path (default: filename)"
 // @Param reference_type formData string false "Reference type (invoice, client, session)"
 // @Param reference_id formData int false "Reference ID"
@@ -102,11 +101,6 @@ func (h *DocumentHandler) UploadDocument(c *gin.Context) {
 		return
 	}
 
-	bucket := c.PostForm("bucket")
-	if bucket == "" {
-		bucket = "documents"
-	}
-
 	path := c.PostForm("path")
 	if path == "" {
 		path = header.Filename
@@ -118,7 +112,6 @@ func (h *DocumentHandler) UploadDocument(c *gin.Context) {
 		ReferenceType: c.PostForm("reference_type"),
 		FileName:      header.Filename,
 		Content:       content,
-		Bucket:        bucket,
 		Path:          path,
 		ContentType:   header.Header.Get("Content-Type"),
 	}

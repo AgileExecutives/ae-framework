@@ -1,0 +1,30 @@
+{
+  "template_key": "user_invitation",
+  "module": "user",
+  "channel": "EMAIL",
+  "variable_schema": {
+    "type": "object",
+    "properties": {
+      "InviterName": {"type": "string"},
+      "InviterEmail": {"type": "string"},
+      "InviterRole": {"type": "string"},
+      "OrganizationName": {"type": "string"},
+      "UserRole": {"type": "string"},
+      "PlanName": {"type": "string"},
+      "InvitedEmail": {"type": "string"},
+      "InvitationURL": {"type": "string"},
+      "PersonalMessage": {"type": "string"}
+    }
+  },
+  "default_sample_data": {
+    "InviterName": "Test Admin",
+    "InviterEmail": "admin@example.com",
+    "InviterRole": "Administrator",
+    "OrganizationName": "Server Test Organization",
+    "UserRole": "User",
+    "PlanName": "Professional",
+    "InvitedEmail": "invitee@example.com",
+    "PersonalMessage": "Welcome to our team",
+    "InvitationURL": "http://localhost:5173/invite"
+  }
+}

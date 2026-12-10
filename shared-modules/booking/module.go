@@ -5,6 +5,8 @@ import (
 	"embed"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 
 	templateentities "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/entities"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
@@ -21,6 +23,9 @@ import (
 	repo "github.com/AgileExecutives/ae-framework/shared-modules/booking/repo"
 	"github.com/AgileExecutives/ae-framework/shared-modules/booking/routes"
 	"github.com/AgileExecutives/ae-framework/shared-modules/booking/services"
+	documentEntities "github.com/AgileExecutives/ae-framework/shared-modules/documents/entities"
+	documentServices "github.com/AgileExecutives/ae-framework/shared-modules/documents/services"
+	documentStorage "github.com/AgileExecutives/ae-framework/shared-modules/documents/services/storage"
 )
 
 //go:embed contracts/*.json
@@ -182,6 +187,15 @@ func (m *Module) Routes() []core.RouteProvider {
 	}
 }
 
+func readFirstFile(paths []string) ([]byte, error) {
+	for _, path := range paths {
+		if content, err := os.ReadFile(path); err == nil {
+			return content, nil
+		}
+	}
+	return nil, fmt.Errorf("template content file not found")
+}
+
 // RegisterContracts implements the optional module contract registration API.
 func (m *Module) RegisterContracts(ctx core.ModuleContext, tenantID uint) error {
 	registrar := templateServices.NewContractRegistrar(ctx.DB)
@@ -201,11 +215,57 @@ func (m *Module) RegisterContracts(ctx core.ModuleContext, tenantID uint) error 
 			return err
 		}
 	}
+	storageKey := "server-test/templates/booking_confirmation.html"
+	contentCandidates := []string{
+		filepath.Join("server-test", "templates", "booking_confirmation.html"),
+		filepath.Join("..", "server-test", "templates", "booking_confirmation.html"),
+		filepath.Join("..", "..", "server-test", "templates", "booking_confirmation.html"),
+		filepath.Join("..", "backend", "startupseed", "email_templates", "booking_confirmation.html"),
+		filepath.Join("..", "..", "unburdy", "backend", "startupseed", "email_templates", "booking_confirmation.html"),
+	}
+	if content, readErr := readFirstFile(contentCandidates); readErr == nil {
+		key := "templates/booking_confirmation.html"
+		var storage documentStorage.DocumentStorage
+		var documents *documentServices.DocumentService
+		if ctx.Services != nil {
+			if raw, ok := ctx.Services.Get("document-storage"); ok {
+				storage, _ = raw.(documentStorage.DocumentStorage)
+			}
+			if raw, ok := ctx.Services.Get("document_service"); ok {
+				documents, _ = raw.(*documentServices.DocumentService)
+			}
+		}
+		if documents != nil {
+			document, storeErr := documents.StoreDocument(context.Background(), tenantID, 1, documentEntities.StoreDocumentRequest{
+				DocumentType:  "template",
+				ReferenceType: "template",
+				FileName:      "booking_confirmation.html",
+				Path:          key,
+				Content:       content,
+				ContentType:   "text/html",
+				Metadata:      map[string]string{"tenant_id": fmt.Sprintf("%d", tenantID), "kind": "template", "module": "booking"},
+				Tags:          []string{"template", "booking"},
+			})
+			if storeErr == nil {
+				storageKey = document.StorageKey
+			}
+		} else if storage != nil {
+			if _, storeErr := storage.Store(context.Background(), documentStorage.StoreRequest{
+				Bucket:      fmt.Sprintf("tenant-%04d", tenantID),
+				Key:         key,
+				Data:        content,
+				ContentType: "text/html",
+				Metadata:    map[string]string{"tenant_id": fmt.Sprintf("%d", tenantID), "kind": "template", "module": "booking"},
+			}); storeErr == nil {
+				storageKey = key
+			}
+		}
+	}
 	template := templateentities.Template{
 		TenantID: tenantID, Module: "booking", TemplateKey: "booking_confirmation",
 		Channel: templateentities.ChannelEmail, Name: "Booking Confirmation Email",
 		Description: "Default booking confirmation email",
-		StorageKey:  "server-test/templates/booking_confirmation.html",
+		StorageKey:  storageKey,
 		Version:     1, IsActive: true, IsDefault: true,
 		Variables:    datatypes.JSON([]byte(`["CustomerFirstName","CustomerLastName","ServiceName","BookingReference","TotalAmount","Currency"]`)),
 		SampleData:   datatypes.JSON([]byte(`{"CustomerFirstName":"Test","CustomerLastName":"Customer","ServiceName":"Test Service","BookingReference":"BK-2024-001","TotalAmount":100,"Currency":"EUR"}`)),
@@ -217,6 +277,9 @@ func (m *Module) RegisterContracts(ctx core.ModuleContext, tenantID uint) error 
 		if err := ctx.DB.Create(&template).Error; err != nil {
 			return fmt.Errorf("create booking default template: %w", err)
 		}
+		ctx.DB.Model(&documentEntities.Document{}).
+			Where("tenant_id = ? AND storage_key = ?", tenantID, template.StorageKey).
+			Updates(map[string]interface{}{"reference_type": "template", "reference_id": template.ID})
 	} else if err != nil {
 		return fmt.Errorf("look up booking default template: %w", err)
 	}

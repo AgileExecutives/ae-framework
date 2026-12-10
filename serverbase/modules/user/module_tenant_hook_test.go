@@ -56,7 +56,7 @@ func TestUserModuleRegistersEmbeddedContractsForTenant(t *testing.T) {
 		Count(&contractCount).Error; err != nil {
 		t.Fatalf("count tenant contracts: %v", err)
 	}
-	if contractCount != 2 {
-		t.Fatalf("expected two contracts for tenant %d, got %d", tenantID, contractCount)
+	if contractCount != 4 {
+		t.Fatalf("expected four contracts for tenant %d, got %d", tenantID, contractCount)
 	}
 }

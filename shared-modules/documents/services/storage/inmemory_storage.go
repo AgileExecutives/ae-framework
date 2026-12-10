@@ -3,6 +3,7 @@ package storage
 import (
 	"context"
 	"errors"
+	"strings"
 	"sync"
 	"time"
 )
@@ -20,7 +21,8 @@ func (s *InMemoryStorage) Store(ctx context.Context, req StoreRequest) (string, 
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	key := req.Key
-	s.store[req.Bucket+"/"+key] = req.Data
+	data := append([]byte(nil), req.Data...)
+	s.store[req.Bucket+"/"+key] = data
 	return key, nil
 }
 
@@ -31,7 +33,7 @@ func (s *InMemoryStorage) Retrieve(ctx context.Context, bucket, key string) ([]b
 	if !ok {
 		return nil, errors.New("not found")
 	}
-	return data, nil
+	return append([]byte(nil), data...), nil
 }
 
 func (s *InMemoryStorage) GetURL(ctx context.Context, bucket, key string, expiresIn time.Duration) (string, error) {
@@ -54,7 +56,10 @@ func (s *InMemoryStorage) List(ctx context.Context, bucket, prefix string) ([]Do
 		// k format: bucket/key
 		// simple prefix check
 		if len(k) >= len(bucket)+1 && k[:len(bucket)+1] == bucket+"/" {
-			out = append(out, DocumentMeta{Key: k[len(bucket)+1:], Size: int64(len(s.store[k])), LastModified: time.Now()})
+			objectKey := k[len(bucket)+1:]
+			if strings.HasPrefix(objectKey, prefix) {
+				out = append(out, DocumentMeta{Key: objectKey, Size: int64(len(s.store[k])), LastModified: time.Now()})
+			}
 		}
 	}
 	return out, nil

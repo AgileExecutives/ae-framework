@@ -3,6 +3,8 @@ package documents
 import (
 	"context"
 	"fmt"
+	"os"
+	"strings"
 
 	templateServices "github.com/AgileExecutives/ae-framework/serverbase/modules/templates/services"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
@@ -30,6 +32,52 @@ func NewCoreModule() *CoreModule {
 	return &CoreModule{}
 }
 
+func mockMinIOEnabled() bool {
+	for _, name := range []string{"MOCK_MINIO", "MOCK_DOCUMENT_STORAGE", "MOCK_DOCUMENTS_BACKEND"} {
+		if strings.EqualFold(strings.TrimSpace(os.Getenv(name)), "true") ||
+			strings.EqualFold(strings.TrimSpace(os.Getenv(name)), "1") ||
+			strings.EqualFold(strings.TrimSpace(os.Getenv(name)), "mock") {
+			return true
+		}
+	}
+
+	backend := strings.ToLower(strings.TrimSpace(os.Getenv("DOCUMENT_STORAGE_BACKEND")))
+	return backend == "mock" || backend == "inmemory" || backend == "memory"
+}
+
+func getEnv(name, fallback string) string {
+	if value := strings.TrimSpace(os.Getenv(name)); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func (m *CoreModule) ensureMinIOStorage() error {
+	if m.minioStorage != nil {
+		return nil
+	}
+	if mockMinIOEnabled() {
+		m.minioStorage = storage.NewMockMinIOStorage()
+		return nil
+	}
+
+	useSSL := strings.EqualFold(os.Getenv("MINIO_USE_SSL"), "true")
+	minioConfig := storage.MinIOConfig{
+		Endpoint:        getEnv("MINIO_ENDPOINT", "localhost:9000"),
+		AccessKeyID:     getEnv("MINIO_ACCESS_KEY", "minioadmin"),
+		SecretAccessKey: getEnv("MINIO_SECRET_KEY", "minioadmin123"),
+		UseSSL:          useSSL,
+		Region:          getEnv("MINIO_REGION", "us-east-1"),
+	}
+
+	minioStorage, err := storage.NewMinIOStorage(minioConfig)
+	if err != nil {
+		return err
+	}
+	m.minioStorage = minioStorage
+	return nil
+}
+
 // Name returns the module name
 func (m *CoreModule) Name() string {
 	return "documents"
@@ -48,21 +96,8 @@ func (m *CoreModule) Dependencies() []string {
 // Initialize sets up the module with dependencies
 func (m *CoreModule) Initialize(ctx core.ModuleContext) error {
 	// Initialize MinIO storage
-	if m.minioStorage == nil {
-		minioConfig := storage.MinIOConfig{
-			Endpoint:        "localhost:9000",
-			AccessKeyID:     "minioadmin",
-			SecretAccessKey: "minioadmin123",
-			UseSSL:          false,
-			Region:          "us-east-1",
-		}
-
-		minioStorage, err := storage.NewMinIOStorage(minioConfig)
-		if err != nil {
-			return err
-		}
-
-		m.minioStorage = minioStorage
+	if err := m.ensureMinIOStorage(); err != nil {
+		return err
 	}
 
 	// Initialize Redis client
@@ -220,20 +255,8 @@ func (p *documentServiceProvider) ServiceInterface() interface{} {
 
 func (p *documentServiceProvider) Factory(ctx core.ModuleContext) (interface{}, error) {
 	// Ensure storage is ready
-	if p.module.minioStorage == nil {
-		minioConfig := storage.MinIOConfig{
-			Endpoint:        "localhost:9000",
-			AccessKeyID:     "minioadmin",
-			SecretAccessKey: "minioadmin123",
-			UseSSL:          false,
-			Region:          "us-east-1",
-		}
-
-		minioStorage, err := storage.NewMinIOStorage(minioConfig)
-		if err != nil {
-			return nil, err
-		}
-		p.module.minioStorage = minioStorage
+	if err := p.module.ensureMinIOStorage(); err != nil {
+		return nil, err
 	}
 
 	// Create Document service if not already present
@@ -260,20 +283,8 @@ func (p *pdfServiceProvider) ServiceInterface() interface{} {
 
 func (p *pdfServiceProvider) Factory(ctx core.ModuleContext) (interface{}, error) {
 	// Ensure storage is ready
-	if p.module.minioStorage == nil {
-		minioConfig := storage.MinIOConfig{
-			Endpoint:        "localhost:9000",
-			AccessKeyID:     "minioadmin",
-			SecretAccessKey: "minioadmin123",
-			UseSSL:          false,
-			Region:          "us-east-1",
-		}
-
-		minioStorage, err := storage.NewMinIOStorage(minioConfig)
-		if err != nil {
-			return nil, err
-		}
-		p.module.minioStorage = minioStorage
+	if err := p.module.ensureMinIOStorage(); err != nil {
+		return nil, err
 	}
 
 	// Create PDF service if not already present
@@ -300,20 +311,8 @@ func (p *documentStorageProvider) ServiceInterface() interface{} {
 
 func (p *documentStorageProvider) Factory(ctx core.ModuleContext) (interface{}, error) {
 	// Ensure storage is ready
-	if p.module.minioStorage == nil {
-		minioConfig := storage.MinIOConfig{
-			Endpoint:        "localhost:9000",
-			AccessKeyID:     "minioadmin",
-			SecretAccessKey: "minioadmin123",
-			UseSSL:          false,
-			Region:          "us-east-1",
-		}
-
-		minioStorage, err := storage.NewMinIOStorage(minioConfig)
-		if err != nil {
-			return nil, err
-		}
-		p.module.minioStorage = minioStorage
+	if err := p.module.ensureMinIOStorage(); err != nil {
+		return nil, err
 	}
 
 	return p.module.minioStorage, nil

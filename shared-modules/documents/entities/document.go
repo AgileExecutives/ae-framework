@@ -115,8 +115,8 @@ type StoreDocumentRequest struct {
 	ReferenceType  string            `json:"reference_type,omitempty"`
 	ReferenceID    *uint             `json:"reference_id,omitempty"`
 	FileName       string            `json:"file_name" binding:"required"`
-	Content        []byte            `json:"-"` // Binary content, not in JSON
-	Bucket         string            `json:"bucket" binding:"required"`
+	Content        []byte            `json:"-"`                // Binary content, not in JSON
+	Bucket         string            `json:"bucket,omitempty"` // Deprecated: storage bucket is derived from tenant ID
 	Path           string            `json:"path" binding:"required"`
 	ContentType    string            `json:"content_type"`
 	Metadata       map[string]string `json:"metadata,omitempty"`

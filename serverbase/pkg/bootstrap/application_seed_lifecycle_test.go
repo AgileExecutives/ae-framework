@@ -10,6 +10,12 @@ import (
 	minimalorg "github.com/AgileExecutives/ae-framework/shared-modules/organization"
 )
 
+func TestStartupSeedUsesSuperAdminRole(t *testing.T) {
+	if startupSeedSuperAdminRole != "super-admin" {
+		t.Fatalf("startup seed role = %q, want super-admin", startupSeedSuperAdminRole)
+	}
+}
+
 func TestStartupSeedCreatesTenantScopedTemplatesViaTenantCreatedEvent(t *testing.T) {
 	ensureRepoRoot(t)
 	t.Setenv("USE_IN_MEMORY_DB", "true")

@@ -1,1 +1,28 @@
-{"type":"object","properties":{"X":{"type":"string"}},"template_key":"welcome"}
+{
+  "template_key": "welcome",
+  "module": "user",
+  "channel": "EMAIL",
+  "variable_schema": {
+    "type": "object",
+    "properties": {
+      "FirstName": {"type": "string"},
+      "LastName": {"type": "string"},
+      "OrganizationName": {"type": "string"},
+      "Email": {"type": "string"},
+      "Username": {"type": "string"},
+      "PlanName": {"type": "string"},
+      "LoginURL": {"type": "string"},
+      "ActivationLink": {"type": "string"}
+    }
+  },
+  "default_sample_data": {
+    "FirstName": "Test",
+    "LastName": "User",
+    "OrganizationName": "Server Test Organization",
+    "Email": "test@example.com",
+    "Username": "test-user",
+    "PlanName": "Professional",
+    "LoginURL": "http://localhost:5173/login",
+    "ActivationLink": "http://localhost:5173/activate"
+  }
+}

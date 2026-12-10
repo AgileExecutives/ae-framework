@@ -4,9 +4,9 @@ package templates
 // optionally by apps that want an in-process templates provider.
 import (
 	"bytes"
+	"context"
 	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
 	"html/template"
 	"log"
@@ -25,6 +25,9 @@ import (
 	"github.com/AgileExecutives/ae-framework/serverbase/modules/templates/services"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/models"
+	documententities "github.com/AgileExecutives/ae-framework/shared-modules/documents/entities"
+	documentservices "github.com/AgileExecutives/ae-framework/shared-modules/documents/services"
+	documentstorage "github.com/AgileExecutives/ae-framework/shared-modules/documents/services/storage"
 	"github.com/gin-gonic/gin"
 	"gorm.io/datatypes"
 	"gorm.io/gorm"
@@ -69,6 +72,27 @@ func (e *templateContractEntity) TableName() string               { return "temp
 func (e *templateContractEntity) GetModel() interface{}           { return &templateentities.TemplateContract{} }
 func (e *templateContractEntity) GetMigrations() []core.Migration { return []core.Migration{} }
 
+type documentTemplateStorage struct {
+	storage documentstorage.DocumentStorage
+}
+
+func (s *documentTemplateStorage) StoreTemplate(ctx context.Context, tenantID uint, key, content string) error {
+	_, err := s.storage.Store(ctx, documentstorage.StoreRequest{
+		Bucket:      fmt.Sprintf("tenant-%04d", tenantID),
+		Key:         key,
+		Data:        []byte(content),
+		ContentType: "text/html",
+		Metadata: map[string]string{
+			"tenant_id": fmt.Sprintf("%d", tenantID),
+		},
+	})
+	return err
+}
+
+func (s *documentTemplateStorage) RetrieveTemplate(ctx context.Context, tenantID uint, key string) ([]byte, error) {
+	return s.storage.Retrieve(ctx, fmt.Sprintf("tenant-%04d", tenantID), key)
+}
+
 func ensureStandardTemplates(db *gorm.DB) error {
 	if db == nil {
 		return nil
@@ -93,100 +117,8 @@ func ensureStandardTemplates(db *gorm.DB) error {
 // registerTemplatesForTenant ensures the standard templates exist for the
 // given tenant. It is invoked as part of per-tenant contract registration.
 func registerTemplatesForTenant(ctx core.ModuleContext, tenantID uint) error {
-	db := ctx.DB
-	if db == nil {
-		return nil
-	}
-
-	seedTemplates := []templateentities.Template{
-		{
-			TenantID:     tenantID,
-			Module:       "user",
-			TemplateKey:  "welcome",
-			Channel:      templateentities.ChannelEmail,
-			Name:         "Welcome Email",
-			Description:  "Default welcome email",
-			StorageKey:   "templates/welcome.html",
-			Version:      1,
-			IsActive:     true,
-			IsDefault:    true,
-			Variables:    datatypes.JSON([]byte(`["FirstName","LastName","OrganizationName"]`)),
-			SampleData:   datatypes.JSON([]byte(`{"FirstName":"Test","LastName":"User","OrganizationName":"Server Test Organization"}`)),
-			TemplateType: "email",
-			Subject:      strPtr("Welcome to our service"),
-		},
-		{
-			TenantID:     tenantID,
-			Module:       "user",
-			TemplateKey:  "password_reset",
-			Channel:      templateentities.ChannelEmail,
-			Name:         "Password Reset Email",
-			Description:  "Default password reset email",
-			StorageKey:   "templates/password_reset.html",
-			Version:      1,
-			IsActive:     true,
-			IsDefault:    true,
-			Variables:    datatypes.JSON([]byte(`["FirstName","ResetURL"]`)),
-			SampleData:   datatypes.JSON([]byte(`{"FirstName":"Test","ResetURL":"http://localhost:5173/reset"}`)),
-			TemplateType: "email",
-			Subject:      strPtr("Reset your password"),
-		},
-		{
-			TenantID: tenantID, Module: "booking", TemplateKey: "booking_confirmation",
-			Channel: templateentities.ChannelEmail, Name: "Booking Confirmation Email",
-			Description: "Default booking confirmation email",
-			StorageKey:  "server-test/templates/booking_confirmation.html",
-			Version:     1, IsActive: true, IsDefault: true,
-			Variables:    datatypes.JSON([]byte(`["CustomerFirstName","CustomerLastName","ServiceName","BookingReference","TotalAmount","Currency"]`)),
-			SampleData:   datatypes.JSON([]byte(`{"CustomerFirstName":"Test","CustomerLastName":"Customer","ServiceName":"Test Service","BookingReference":"BK-2024-001","TotalAmount":100,"Currency":"EUR"}`)),
-			TemplateType: "email",
-		},
-		{
-			TenantID: tenantID, Module: "invoice", TemplateKey: "invoice",
-			Channel: templateentities.ChannelPDF, Name: "Invoice PDF",
-			Description: "Default invoice PDF template",
-			StorageKey:  "server-test/templates/invoice.html",
-			Version:     1, IsActive: true, IsDefault: true,
-			Variables:    datatypes.JSON([]byte(`["Customer","InvoiceData","OrganizationData"]`)),
-			SampleData:   datatypes.JSON([]byte(`{"Customer":{"Name":"Test Customer"},"InvoiceData":{"InvoiceNumber":"INV-2024-001","Total":1000},"OrganizationData":{"Name":"Test Organization"}}`)),
-			TemplateType: "pdf",
-		},
-	}
-
-	for _, t := range seedTemplates {
-		var existing templateentities.Template
-		if err := db.Where("tenant_id = ? AND template_key = ? AND module = ?", tenantID, t.TemplateKey, t.Module).First(&existing).Error; err != nil {
-			if !errors.Is(err, gorm.ErrRecordNotFound) {
-				return fmt.Errorf("lookup tenant %d template %s: %w", tenantID, t.TemplateKey, err)
-			}
-			if err := db.Create(&t).Error; err != nil {
-				return fmt.Errorf("create tenant %d template %s: %w", tenantID, t.TemplateKey, err)
-			}
-		}
-	}
-	standardContracts := []templateentities.TemplateContract{
-		{
-			TenantID: tenantID, Module: "booking", TemplateKey: "booking_confirmation",
-			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","required":["CustomerFirstName","CustomerLastName","ServiceName","BookingReference","TotalAmount","Currency"],"properties":{"CustomerFirstName":{"type":"string"},"CustomerLastName":{"type":"string"},"ServiceName":{"type":"string"},"BookingReference":{"type":"string"},"TotalAmount":{"type":"number"},"Currency":{"type":"string"}}}`)),
-			DefaultSampleData: datatypes.JSON([]byte(`{"CustomerFirstName":"Test","CustomerLastName":"Customer","ServiceName":"Test Service","BookingReference":"BK-2024-001","TotalAmount":100,"Currency":"EUR"}`)),
-		},
-		{
-			TenantID: tenantID, Module: "invoice", TemplateKey: "invoice",
-			VariableSchema:    datatypes.JSON([]byte(`{"type":"object","required":["Customer","InvoiceData","OrganizationData"],"properties":{"Customer":{"type":"object"},"InvoiceData":{"type":"object"},"OrganizationData":{"type":"object"}}}`)),
-			DefaultSampleData: datatypes.JSON([]byte(`{"Customer":{"Name":"Test Customer"},"InvoiceData":{"InvoiceNumber":"INV-2024-001","Total":1000},"OrganizationData":{"Name":"Test Organization"}}`)),
-		},
-	}
-	for _, contract := range standardContracts {
-		var existing templateentities.TemplateContract
-		err := db.Where("tenant_id = ? AND module = ? AND template_key = ?", tenantID, contract.Module, contract.TemplateKey).First(&existing).Error
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			if err := db.Create(&contract).Error; err != nil {
-				return fmt.Errorf("create tenant %d contract %s: %w", tenantID, contract.TemplateKey, err)
-			}
-		} else if err != nil {
-			return fmt.Errorf("lookup tenant %d contract %s: %w", tenantID, contract.TemplateKey, err)
-		}
-	}
+	// Template instances and contracts are seeded by their owning modules.
+	// The templates module only owns generic tables and rendering.
 	return nil
 }
 
@@ -403,11 +335,20 @@ func readStorageKey(pathKey string) (string, error) {
 		filepath.Join("templates", pathKey), // Try under templates/ subdirectory
 		filepath.Join("startupseed", "email_templates", filepath.Base(pathKey)),
 		filepath.Join("..", "backend", "startupseed", "email_templates", filepath.Base(pathKey)),
+		filepath.Join("startupseed", "pdf_templates", filepath.Base(pathKey)),
+		filepath.Join("startupseed", "pdf_templates", "std_invoice.html"),
+		filepath.Join("startupseed", "pdf_templates", "free_invoice.html"),
+		filepath.Join("..", "backend", "startupseed", "pdf_templates", filepath.Base(pathKey)),
+		filepath.Join("..", "backend", "startupseed", "pdf_templates", "std_invoice.html"),
+		filepath.Join("..", "backend", "startupseed", "pdf_templates", "free_invoice.html"),
+		filepath.Join("..", "..", "unburdy", "backend", "startupseed", "pdf_templates", filepath.Base(pathKey)),
+		filepath.Join("..", "..", "unburdy", "backend", "startupseed", "pdf_templates", "std_invoice.html"),
+		filepath.Join("..", "..", "unburdy", "backend", "startupseed", "pdf_templates", "free_invoice.html"),
 		filepath.Join("..", "..", "server-test", "templates", filepath.Base(pathKey)),
 		filepath.Join("..", "server-test", "templates", filepath.Base(pathKey)),
 		filepath.Join("server-test", "templates", filepath.Base(pathKey)),
 		filepath.Join("..", "server-test", pathKey), // Try from parent dir
-		filepath.Join("..", pathKey),                // Try from parent dir directly
+		filepath.Join("..", pathKey), // Try from parent dir directly
 	}
 
 	for _, candidate := range candidates {
@@ -417,6 +358,99 @@ func readStorageKey(pathKey string) (string, error) {
 	}
 
 	return "", fmt.Errorf("could not read storage key %s (tried %d candidates)", pathKey, len(candidates))
+}
+
+func storeTemplateContent(ctx context.Context, storage documentstorage.DocumentStorage, documentService *documentservices.DocumentService, tenantID, userID uint, content string) (string, error) {
+	key := fmt.Sprintf("templates/template_%d.html", time.Now().UnixNano())
+	if documentService != nil && userID > 0 {
+		doc, err := documentService.StoreDocument(ctx, tenantID, userID, documententities.StoreDocumentRequest{
+			DocumentType:  "template",
+			ReferenceType: "template",
+			FileName:      filepath.Base(key),
+			Path:          key,
+			Content:       []byte(content),
+			ContentType:   "text/html",
+			Metadata:      map[string]string{"tenant_id": fmt.Sprintf("%d", tenantID), "kind": "template"},
+			Tags:          []string{"template"},
+		})
+		if err != nil {
+			return "", err
+		}
+		return doc.StorageKey, nil
+	}
+	if storage == nil {
+		dir := "server-test/templates"
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return "", err
+		}
+		key = fmt.Sprintf("%s/template_%d.html", dir, time.Now().UnixNano())
+		if err := os.WriteFile(key, []byte(content), 0o644); err != nil {
+			return "", err
+		}
+		return key, nil
+	}
+
+	_, err := storage.Store(ctx, documentstorage.StoreRequest{
+		Bucket:      fmt.Sprintf("tenant-%04d", tenantID),
+		Key:         key,
+		Data:        []byte(content),
+		ContentType: "text/html",
+		Metadata: map[string]string{
+			"tenant_id": fmt.Sprintf("%d", tenantID),
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	return key, nil
+}
+
+func readTemplateContent(ctx context.Context, db *gorm.DB, storage documentstorage.DocumentStorage, documentService *documentservices.DocumentService, tenantID uint, storageKey string) (string, error) {
+	if db != nil && documentService != nil && storageKey != "" {
+		var document documententities.Document
+		if err := db.WithContext(ctx).
+			Where("tenant_id = ? AND storage_key = ?", tenantID, storageKey).
+			First(&document).Error; err == nil {
+			if content, err := documentService.GetDocumentContent(ctx, document.ID, tenantID); err == nil {
+				return string(content), nil
+			}
+		}
+	}
+	if storage != nil {
+		data, err := storage.Retrieve(ctx, fmt.Sprintf("tenant-%04d", tenantID), storageKey)
+		if err == nil {
+			return string(data), nil
+		}
+	}
+	return readStorageKey(storageKey)
+}
+
+func setTemplateDocumentReference(db *gorm.DB, tenantID uint, organizationID *uint, templateID uint, storageKey string) {
+	if db == nil || storageKey == "" {
+		return
+	}
+	db.Model(&documententities.Document{}).
+		Where("tenant_id = ? AND storage_key = ?", tenantID, storageKey).
+		Updates(map[string]interface{}{
+			"organization_id": organizationID,
+			"reference_type":  "template",
+			"reference_id":    templateID,
+		})
+}
+
+func deleteTemplateDocument(ctx context.Context, db *gorm.DB, documentService *documentservices.DocumentService, tenantID uint, storageKey string) {
+	if db == nil || storageKey == "" {
+		return
+	}
+	var document documententities.Document
+	if err := db.Where("tenant_id = ? AND storage_key = ?", tenantID, storageKey).First(&document).Error; err != nil {
+		return
+	}
+	if documentService != nil {
+		_ = documentService.DeleteDocument(ctx, document.ID, tenantID)
+		return
+	}
+	_ = db.Delete(&document).Error
 }
 
 // Service providers to expose TemplateService and ContractRegistrar via the
@@ -432,7 +466,19 @@ func (p *templateServiceProvider) ServiceInterface() interface{} {
 }
 
 func (p *templateServiceProvider) Factory(ctx core.ModuleContext) (interface{}, error) {
-	svc := services.NewTemplateService(ctx.DB)
+	var storage documentstorage.DocumentStorage
+	if ctx.Services != nil {
+		if service, ok := ctx.Services.Get("document-storage"); ok {
+			if templateStorage, ok := service.(documentstorage.DocumentStorage); ok {
+				storage = templateStorage
+			}
+		}
+	}
+	var templateStorage services.TemplateStorage
+	if storage != nil {
+		templateStorage = &documentTemplateStorage{storage: storage}
+	}
+	svc := services.NewTemplateService(ctx.DB, templateStorage)
 	return svc, nil
 }
 
@@ -458,7 +504,25 @@ func (r *templatesRouteProvider) GetMiddleware() []gin.HandlerFunc { return nil 
 func (r *templatesRouteProvider) GetSwaggerTags() []string         { return []string{"templates"} }
 
 func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx core.ModuleContext) {
-	svc := services.NewTemplateService(ctx.DB)
+	var templateStorage documentstorage.DocumentStorage
+	var templateDocumentService *documentservices.DocumentService
+	if ctx.Services != nil {
+		if service, ok := ctx.Services.Get("document-storage"); ok {
+			if storage, ok := service.(documentstorage.DocumentStorage); ok {
+				templateStorage = storage
+			}
+		}
+		if service, ok := ctx.Services.Get("document_service"); ok {
+			if documentService, ok := service.(*documentservices.DocumentService); ok {
+				templateDocumentService = documentService
+			}
+		}
+	}
+	var templateObjectStorage services.TemplateStorage
+	if templateStorage != nil {
+		templateObjectStorage = &documentTemplateStorage{storage: templateStorage}
+	}
+	svc := services.NewTemplateService(ctx.DB, templateObjectStorage)
 
 	// DB-backed templates routes
 	templates := router.Group("/templates")
@@ -485,7 +549,8 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		}
 
 		var t templateentities.Template
-		q := db.Where("template_key = ?", key).Order("storage_key <> '' DESC").Order("is_default DESC")
+		tenantID := templateTenantID(c)
+		q := db.Where("tenant_id = ? AND template_key = ?", tenantID, key).Order("storage_key <> '' DESC").Order("is_default DESC")
 		if channel != "" {
 			q = q.Where("LOWER(channel) = ?", strings.ToLower(strings.TrimSpace(channel)))
 		}
@@ -506,7 +571,8 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		// Try to read template content from storage key if present
 		var content string
 		if t.StorageKey != "" {
-			if s, err := readStorageKey(t.StorageKey); err == nil {
+			tenantID, _ := baseAPI.GetTenantID(c)
+			if s, err := readTemplateContent(c.Request.Context(), ctx.DB, templateStorage, templateDocumentService, tenantID, t.StorageKey); err == nil {
 				content = s
 			} else {
 				log.Printf("templates: read storage key failed: %v", err)
@@ -558,12 +624,26 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 
 	templates.POST("/preview", func(c *gin.Context) {
 		var payload struct {
-			Content string                 `json:"content"`
-			Data    map[string]interface{} `json:"data"`
+			Content    string                 `json:"content"`
+			HTML       string                 `json:"html"`
+			TemplateID *uint                  `json:"template_id"`
+			Data       map[string]interface{} `json:"data"`
 		}
 		if err := c.ShouldBindJSON(&payload); err != nil {
 			c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("invalid json", "request body invalid"))
 			return
+		}
+		if strings.TrimSpace(payload.Content) == "" {
+			payload.Content = strings.TrimSpace(payload.HTML)
+		}
+		if strings.TrimSpace(payload.Content) == "" && payload.TemplateID != nil && ctx.DB != nil {
+			tenantID := templateTenantID(c)
+			var record templateentities.Template
+			if err := ctx.DB.Where("id = ? AND tenant_id = ?", *payload.TemplateID, tenantID).First(&record).Error; err == nil && record.StorageKey != "" {
+				if storageContent, err := readTemplateContent(c.Request.Context(), ctx.DB, templateStorage, templateDocumentService, tenantID, record.StorageKey); err == nil {
+					payload.Content = storageContent
+				}
+			}
 		}
 		payload.Data = normalizePreviewData(payload.Data)
 		if ctx.DB != nil {
@@ -688,7 +768,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		}
 		if strings.TrimSpace(t.TemplateKey) != "" {
 			var contract templateentities.TemplateContract
-			if err := db.Where("tenant_id = ? AND template_key = ?", templateTenantID(c), t.TemplateKey).First(&contract).Error; err == nil {
+			if err := db.Where("tenant_id = ? AND module = ? AND template_key = ?", templateTenantID(c), t.Module, t.TemplateKey).First(&contract).Error; err == nil {
 				var schema map[string]interface{}
 				variableNames := make([]string, 0)
 				if json.Unmarshal(contract.VariableSchema, &schema) == nil {
@@ -788,7 +868,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		}
 		if contractTemplateKey := t.TemplateKey; contractTemplateKey != "" {
 			var contract templateentities.TemplateContract
-			if err := db.Where("tenant_id = ? AND template_key = ?", tenantID, contractTemplateKey).First(&contract).Error; err == nil {
+			if err := db.Where("tenant_id = ? AND module = ? AND template_key = ?", tenantID, t.Module, contractTemplateKey).First(&contract).Error; err == nil {
 				var schema map[string]interface{}
 				variableNames := make([]string, 0)
 				if json.Unmarshal(contract.VariableSchema, &schema) == nil {
@@ -807,18 +887,24 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		}
 		// If content provided, persist to server-test/templates and set StorageKey
 		if v, ok := payload["content"].(string); ok && v != "" {
-			dir := "server-test/templates"
-			_ = os.MkdirAll(dir, 0o755)
-			fname := fmt.Sprintf("%s/template_%d.html", dir, time.Now().UnixNano())
-			if err := os.WriteFile(fname, []byte(v), 0o644); err == nil {
-				t.StorageKey = fname
+			tenantID, _ := baseAPI.GetTenantID(c)
+			userID, _ := baseAPI.GetUserID(c)
+			if key, err := storeTemplateContent(c.Request.Context(), templateStorage, templateDocumentService, tenantID, userID, v); err == nil {
+				t.StorageKey = key
+			} else {
+				c.JSON(http.StatusInternalServerError, models.ErrorResponseFunc("storage error", err.Error()))
+				return
 			}
 		}
 
 		if err := db.Create(&t).Error; err != nil {
+			if t.StorageKey != "" {
+				deleteTemplateDocument(c.Request.Context(), db, templateDocumentService, tenantID, t.StorageKey)
+			}
 			c.JSON(http.StatusInternalServerError, models.ErrorResponseFunc("db error", err.Error()))
 			return
 		}
+		setTemplateDocumentReference(db, tenantID, t.OrganizationID, t.ID, t.StorageKey)
 		c.JSON(http.StatusCreated, models.SuccessResponse("created", t))
 	})
 
@@ -876,8 +962,11 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		}
 		content := ""
 		if t.StorageKey != "" {
-			if b, err := readStorageKey(t.StorageKey); err == nil {
+			if b, err := readTemplateContent(c.Request.Context(), ctx.DB, templateStorage, templateDocumentService, templateTenantID(c), t.StorageKey); err == nil {
 				content = b
+			} else {
+				c.JSON(http.StatusNotFound, models.ErrorResponseFunc("template content unavailable", err.Error()))
+				return
 			}
 		}
 		tCopy := t
@@ -928,20 +1017,28 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 				t.SampleData = datatypes.JSON(bs)
 			}
 		}
+		oldStorageKey := t.StorageKey
 		if v, ok := payload["content"].(string); ok {
 			if strings.TrimSpace(v) != "" {
-				dir := "server-test/templates"
-				_ = os.MkdirAll(dir, 0o755)
-				fname := fmt.Sprintf("%s/template_%d.html", dir, time.Now().UnixNano())
-				if err := os.WriteFile(fname, []byte(v), 0o644); err == nil {
-					t.StorageKey = fname
+				tenantID, _ := baseAPI.GetTenantID(c)
+				userID, _ := baseAPI.GetUserID(c)
+				if key, err := storeTemplateContent(c.Request.Context(), templateStorage, templateDocumentService, tenantID, userID, v); err == nil {
+					t.StorageKey = key
+				} else {
+					c.JSON(http.StatusInternalServerError, models.ErrorResponseFunc("storage error", err.Error()))
+					return
 				}
 			}
 		}
 		if err := db.Save(&t).Error; err != nil {
+			if t.StorageKey != oldStorageKey {
+				deleteTemplateDocument(c.Request.Context(), db, templateDocumentService, templateTenantID(c), t.StorageKey)
+				t.StorageKey = oldStorageKey
+			}
 			c.JSON(http.StatusInternalServerError, models.ErrorResponseFunc("db error", err.Error()))
 			return
 		}
+		setTemplateDocumentReference(db, templateTenantID(c), t.OrganizationID, t.ID, t.StorageKey)
 		c.JSON(http.StatusOK, models.SuccessResponse("updated", t))
 	})
 
@@ -956,14 +1053,18 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		var payload map[string]interface{}
 		_ = c.ShouldBindJSON(&payload)
 		var t templateentities.Template
-		if err := db.First(&t, id).Error; err != nil {
+		if err := db.Where("id = ? AND tenant_id = ?", id, templateTenantID(c)).First(&t).Error; err != nil {
 			c.JSON(http.StatusNotFound, models.ErrorResponseFunc("template not found", "no template with that id"))
 			return
 		}
 		var content string
 		if t.StorageKey != "" {
-			if b, err := readStorageKey(t.StorageKey); err == nil {
+			tenantID, _ := baseAPI.GetTenantID(c)
+			if b, err := readTemplateContent(c.Request.Context(), ctx.DB, templateStorage, templateDocumentService, tenantID, t.StorageKey); err == nil {
 				content = b
+			} else {
+				c.JSON(http.StatusNotFound, models.ErrorResponseFunc("template content unavailable", err.Error()))
+				return
 			}
 		}
 		dataMap := map[string]string{}
@@ -1236,6 +1337,142 @@ func validateContractJSON(schema datatypes.JSON, payload map[string]interface{})
 		return true, nil
 	}
 	errors := validateJSONSchemaValue(parsed, payload, "")
+	return len(errors) == 0, errors
+}
+
+func validateTemplateVariables(schema datatypes.JSON, content string, templateKey ...string) (bool, []string) {
+	var parsed map[string]interface{}
+	if len(schema) == 0 || json.Unmarshal(schema, &parsed) != nil {
+		return true, nil
+	}
+	properties, _ := parsed["properties"].(map[string]interface{})
+	if properties == nil {
+		return true, nil
+	}
+
+	allowedPaths := map[string]bool{}
+	allowedLeafNames := map[string]bool{}
+	if len(templateKey) > 0 {
+		key := templateKey[0]
+		canonicalVariables := map[string][]string{
+			"welcome":            {"FirstName", "LastName", "OrganizationName", "Email", "Username", "PlanName", "LoginURL", "ActivationLink"},
+			"password_reset":     {"RecipientName", "CompanyName", "AppName", "ResetURL", "SupportEmail", "FirstName", "LastName", "ResetLink", "ExpirationTime"},
+			"email_verification": {"FirstName", "OrganizationName", "Email", "Username", "VerificationURL", "VerificationCode"},
+			"user_invitation":    {"InviterName", "InviterEmail", "InviterRole", "OrganizationName", "UserRole", "PlanName", "InvitedEmail", "InvitationURL", "PersonalMessage"},
+			"invoice":            {"logo", "invoice_number", "invoice_date", "subject", "your_reference", "introduction_text", "organization", "customer", "client", "cost_provider", "invoice_items", "totals"},
+			"free-invoice":       {"logo", "invoice_number", "invoice_date", "subject", "your_reference", "introduction_text", "reference_number", "service_period_from", "service_period_to", "organization", "customer", "invoice_items", "totals", "footer"},
+		}
+		for _, name := range canonicalVariables[key] {
+			allowedPaths[name] = true
+			allowedLeafNames[name] = true
+		}
+	}
+	var collectPaths func(map[string]interface{}, string)
+	collectPaths = func(schemaMap map[string]interface{}, prefix string) {
+		schemaProperties, _ := schemaMap["properties"].(map[string]interface{})
+		for name, raw := range schemaProperties {
+			path := name
+			if prefix != "" {
+				path = prefix + "." + name
+			}
+			allowedPaths[path] = true
+			allowedLeafNames[name] = true
+			if child, ok := raw.(map[string]interface{}); ok {
+				collectPaths(child, path)
+				if items, ok := child["items"].(map[string]interface{}); ok {
+					collectPaths(items, path)
+				}
+			}
+		}
+	}
+	collectPaths(parsed, "")
+
+	contextStack := []string{}
+	re := regexp.MustCompile(`\{\{\-?\s*([^{}]+?)\s*\-?\}\}`)
+	errors := []string{}
+	seen := map[string]bool{}
+	for _, match := range re.FindAllStringSubmatch(content, -1) {
+		action := strings.TrimSpace(match[1])
+		action = strings.TrimPrefix(action, "-")
+		action = strings.TrimSpace(action)
+		fields := strings.Fields(action)
+		if len(fields) == 0 {
+			continue
+		}
+		switch fields[0] {
+		case "range", "with":
+			if len(fields) >= 2 {
+				expr := strings.TrimPrefix(fields[len(fields)-1], ".")
+				if expr == "." {
+					contextStack = append(contextStack, "")
+				} else if strings.HasPrefix(fields[len(fields)-1], "$.") {
+					expr = strings.TrimPrefix(fields[len(fields)-1], "$.")
+					contextStack = append(contextStack, expr)
+				} else if !strings.Contains(expr, ".") {
+					contextStack = append(contextStack, expr)
+				} else {
+					contextStack = append(contextStack, expr)
+				}
+			} else {
+				contextStack = append(contextStack, "")
+			}
+			continue
+		case "else":
+			continue
+		case "end":
+			if len(contextStack) > 0 {
+				contextStack = contextStack[:len(contextStack)-1]
+			}
+			continue
+		case "if":
+			continue
+		}
+
+		expr := action
+		if pipeIndex := strings.Index(expr, "|"); pipeIndex >= 0 {
+			expr = strings.TrimSpace(expr[:pipeIndex])
+		}
+		if strings.Contains(expr, " ") {
+			continue
+		}
+
+		fullPath := ""
+		switch {
+		case strings.HasPrefix(expr, "$."):
+			fullPath = strings.TrimPrefix(expr, "$.")
+		case strings.HasPrefix(expr, "."):
+			path := strings.TrimPrefix(expr, ".")
+			if path == "" {
+				fullPath = ""
+			} else if strings.Contains(path, ".") {
+				fullPath = path
+			} else if len(contextStack) > 0 {
+				context := contextStack[len(contextStack)-1]
+				if context == "" {
+					fullPath = path
+				} else if _, ok := allowedPaths[context+"."+path]; ok {
+					fullPath = context + "." + path
+				} else {
+					fullPath = path
+				}
+			} else {
+				fullPath = path
+			}
+		default:
+			fullPath = expr
+		}
+
+		if fullPath == "" {
+			continue
+		}
+		isAllowedLeaf := !strings.Contains(fullPath, ".") && allowedLeafNames[fullPath]
+		lastName := strings.Split(fullPath, ".")[len(strings.Split(fullPath, "."))-1]
+		isAllowedNestedLeaf := strings.Contains(fullPath, ".") && allowedLeafNames[lastName]
+		if !allowedPaths[fullPath] && !isAllowedLeaf && !isAllowedNestedLeaf && !seen[fullPath] {
+			errors = append(errors, fmt.Sprintf("unknown template variable: %s", fullPath))
+			seen[fullPath] = true
+		}
+	}
 	return len(errors) == 0, errors
 }
 

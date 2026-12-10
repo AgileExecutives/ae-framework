@@ -23,9 +23,15 @@ type Template struct {
 	Name string
 }
 
+type TemplateStorage interface {
+	StoreTemplate(ctx context.Context, tenantID uint, key string, content string) error
+	RetrieveTemplate(ctx context.Context, tenantID uint, key string) ([]byte, error)
+}
+
 // TemplateService provides template rendering and retrieval.
 type TemplateService struct {
-	db *gorm.DB
+	db      *gorm.DB
+	storage TemplateStorage
 }
 
 func NewTemplateService(args ...interface{}) *TemplateService {
@@ -33,6 +39,9 @@ func NewTemplateService(args ...interface{}) *TemplateService {
 	for _, arg := range args {
 		if db, ok := arg.(*gorm.DB); ok {
 			s.db = db
+		}
+		if storage, ok := arg.(TemplateStorage); ok {
+			s.storage = storage
 		}
 	}
 	return s
@@ -48,6 +57,13 @@ func (s *TemplateService) RenderTemplate(ctx context.Context, tenantID uint, tem
 	}
 	content := ""
 	if record.StorageKey != "" {
+		if s.storage != nil {
+			if data, err := s.storage.RetrieveTemplate(ctx, tenantID, record.StorageKey); err == nil {
+				content = string(data)
+			}
+		}
+	}
+	if strings.TrimSpace(content) == "" && record.StorageKey != "" {
 		candidates := []string{
 			record.StorageKey,
 			filepath.Join("startupseed", "email_templates", filepath.Base(record.StorageKey)),
@@ -179,13 +195,20 @@ func (s *TemplateService) CreateTemplate(ctx context.Context, req *CreateTemplat
 
 	storageKey := ""
 	if strings.TrimSpace(req.Content) != "" {
-		dir := filepath.Join("server-test", "templates")
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return nil, err
-		}
-		filename := filepath.Join(dir, fmt.Sprintf("template_%d.html", time.Now().UnixNano()))
-		if err := os.WriteFile(filename, []byte(req.Content), 0o644); err != nil {
-			return nil, err
+		filename := fmt.Sprintf("templates/template_%d.html", time.Now().UnixNano())
+		if s.storage != nil {
+			if err := s.storage.StoreTemplate(ctx, req.TenantID, filename, req.Content); err != nil {
+				return nil, fmt.Errorf("store template in tenant bucket: %w", err)
+			}
+		} else {
+			dir := filepath.Join("server-test", "templates")
+			if err := os.MkdirAll(dir, 0o755); err != nil {
+				return nil, err
+			}
+			filename = filepath.Join(dir, fmt.Sprintf("template_%d.html", time.Now().UnixNano()))
+			if err := os.WriteFile(filename, []byte(req.Content), 0o644); err != nil {
+				return nil, err
+			}
 		}
 		storageKey = filename
 	}
