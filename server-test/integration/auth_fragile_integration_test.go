@@ -18,7 +18,7 @@ func TestAuthFragileFlows(t *testing.T) {
 	client := &http.Client{Timeout: 5 * time.Second}
 
 	// GET /auth/me
-	req, _ := http.NewRequest(http.MethodGet, "http://localhost:8080/api/v1/auth/me", nil)
+	req, _ := http.NewRequest(http.MethodGet, testServerAPIBaseURL()+"/auth/me", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	r, err := client.Do(req)
 	if err != nil {
@@ -33,7 +33,7 @@ func TestAuthFragileFlows(t *testing.T) {
 	// Change password
 	cp := map[string]string{"current_password": password, "new_password": "NewPass!456"}
 	cpb, _ := json.Marshal(cp)
-	req, _ = http.NewRequest(http.MethodPost, "http://localhost:8080/api/v1/auth/change-password", bytes.NewReader(cpb))
+	req, _ = http.NewRequest(http.MethodPost, testServerAPIBaseURL()+"/auth/change-password", bytes.NewReader(cpb))
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
 	r, err = client.Do(req)
@@ -49,7 +49,7 @@ func TestAuthFragileFlows(t *testing.T) {
 	// Login with new password
 	login2 := map[string]string{"email": email, "password": "NewPass!456"}
 	lb2, _ := json.Marshal(login2)
-	resp, err := http.Post("http://localhost:8080/api/v1/auth/login", "application/json", bytes.NewReader(lb2))
+	resp, err := http.Post(testServerAPIBaseURL()+"/auth/login", "application/json", bytes.NewReader(lb2))
 	if err != nil {
 		t.Fatalf("login2 request failed: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestAuthFragileFlows(t *testing.T) {
 	}
 
 	// Logout (use token2)
-	req, _ = http.NewRequest(http.MethodPost, "http://localhost:8080/api/v1/auth/logout", nil)
+	req, _ = http.NewRequest(http.MethodPost, testServerAPIBaseURL()+"/auth/logout", nil)
 	req.Header.Set("Authorization", "Bearer "+token2)
 	r, err = client.Do(req)
 	if err != nil {
@@ -82,7 +82,7 @@ func TestAuthFragileFlows(t *testing.T) {
 	}
 
 	// Access protected endpoint with blacklisted token2 should fail
-	req, _ = http.NewRequest(http.MethodGet, "http://localhost:8080/api/v1/auth/me", nil)
+	req, _ = http.NewRequest(http.MethodGet, testServerAPIBaseURL()+"/auth/me", nil)
 	req.Header.Set("Authorization", "Bearer "+token2)
 	r, err = client.Do(req)
 	if err != nil {

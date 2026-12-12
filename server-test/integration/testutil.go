@@ -20,12 +20,16 @@ func StartServer(t *testing.T) (serverDir string, cleanup func()) {
 	if testing.Short() {
 		t.Skip("skipping integration test in short mode")
 	}
-	portCheck, err := net.Listen("tcp", "127.0.0.1:8080")
+	testPort := os.Getenv("PORT")
+	if testPort == "" {
+		testPort = "8081"
+	}
+	portCheck, err := net.Listen("tcp", "127.0.0.1:"+testPort)
 	if err != nil {
-		t.Fatalf("integration test port 8080 is already in use: %v", err)
+		t.Fatalf("integration test port %s is already in use: %v", testPort, err)
 	}
 	if err := portCheck.Close(); err != nil {
-		t.Fatalf("release integration test port 8080: %v", err)
+		t.Fatalf("release integration test port %s: %v", testPort, err)
 	}
 
 	// determine server-test dir relative to current working directory
@@ -78,6 +82,7 @@ func StartServer(t *testing.T) (serverDir string, cleanup func()) {
 	env = append(env, "ADMIN_USER=testuser@unburdy.de")
 	env = append(env, "ADMIN_PASSWORD=newpass123")
 	env = append(env, "MOCK_EMAIL=true")
+	env = append(env, "PORT="+testPort)
 	cmd.Env = env
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("start server failed: %v", err)
@@ -87,7 +92,7 @@ func StartServer(t *testing.T) (serverDir string, cleanup func()) {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
 	client := &http.Client{}
-	healthURL := "http://localhost:8080/api/v1/health"
+	healthURL := "http://localhost:" + testPort + "/api/v1/health"
 	ok := false
 	for {
 		req, _ := http.NewRequestWithContext(ctx, http.MethodGet, healthURL, nil)

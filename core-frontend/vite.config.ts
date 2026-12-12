@@ -1,12 +1,14 @@
 import { fileURLToPath, URL } from 'node:url'
 import path from 'node:path'
 
-import { defineConfig } from 'vite'
+import { defineConfig, loadEnv } from 'vite'
 import vue from '@vitejs/plugin-vue'
 import vueDevTools from 'vite-plugin-vue-devtools'
 import tailwindcss from '@tailwindcss/vite'
 
 // https://vite.dev/config/
+const env = loadEnv(process.env.NODE_ENV || 'development', process.cwd(), '')
+
 export default defineConfig({
   plugins: [
     vue(),
@@ -19,7 +21,7 @@ export default defineConfig({
     allowedHosts:  [process.env.ALLOWED_HOST || 'localhost'],
     proxy: {
       '/api': {
-        target: 'http://localhost:8080',
+        target: env.VITE_API_SERVER_URL || 'http://localhost:8081',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/api/, '/api')
       }

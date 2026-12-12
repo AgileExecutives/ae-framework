@@ -46,7 +46,7 @@ func TestTemplateCRUD(t *testing.T) {
 	pdfID := CreateTemplate(t, token, pdfTpl)
 
 	// Verify GET /templates contains both
-	resp, body := AuthRequest(t, token, "GET", "http://localhost:8080/api/v1/templates", nil)
+	resp, body := AuthRequest(t, token, "GET", testServerAPIBaseURL()+"/templates", nil)
 	if resp.StatusCode != 200 {
 		t.Fatalf("get templates status=%d body=%s", resp.StatusCode, string(body))
 	}
@@ -55,7 +55,7 @@ func TestTemplateCRUD(t *testing.T) {
 	}
 
 	// Get specific email template
-	resp, _ = AuthRequest(t, token, "GET", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d", emailID), nil)
+	resp, _ = AuthRequest(t, token, "GET", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d", emailID), nil)
 	if resp.StatusCode != 200 {
 		t.Fatalf("get email tpl status=%d", resp.StatusCode)
 	}
@@ -63,7 +63,7 @@ func TestTemplateCRUD(t *testing.T) {
 	// Update email template
 	update := map[string]interface{}{"name": "Updated Integration Test Email", "description": "Updated description", "content": "<h1>Hi {{.Name}}!</h1><p>Updated content {{.Purpose}}</p>", "variables": []string{"Name", "Purpose"}, "sample_data": map[string]interface{}{"Name": "John", "Purpose": "CRUD"}}
 	ub, _ := json.Marshal(update)
-	resp, _ = AuthRequest(t, token, "PUT", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d", emailID), ub)
+	resp, _ = AuthRequest(t, token, "PUT", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d", emailID), ub)
 	if resp.StatusCode != 200 {
 		t.Fatalf("update tpl status=%d", resp.StatusCode)
 	}
@@ -71,7 +71,7 @@ func TestTemplateCRUD(t *testing.T) {
 	// Render updated template
 	renderPayload := map[string]interface{}{"data": map[string]interface{}{"Name": "John Doe", "Purpose": "CRUD Testing"}}
 	rb2, _ := json.Marshal(renderPayload)
-	resp, body = AuthRequest(t, token, "POST", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d/render", emailID), rb2)
+	resp, body = AuthRequest(t, token, "POST", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d/render", emailID), rb2)
 	if resp.StatusCode != 200 {
 		t.Fatalf("render updated tpl status=%d body=%s", resp.StatusCode, string(body))
 	}
@@ -82,7 +82,7 @@ func TestTemplateCRUD(t *testing.T) {
 	// Duplicate template
 	dup := map[string]interface{}{"name": "Duplicated Integration Email", "template_key": "duplicated_integration_email_" + uniq}
 	db, _ := json.Marshal(dup)
-	resp, body = AuthRequest(t, token, "POST", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d/duplicate", emailID), db)
+	resp, body = AuthRequest(t, token, "POST", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d/duplicate", emailID), db)
 	if resp.StatusCode != 201 {
 		t.Fatalf("duplicate tpl status=%d body=%s", resp.StatusCode, string(body))
 	}
@@ -95,57 +95,57 @@ func TestTemplateCRUD(t *testing.T) {
 	// Deactivate then reactivate
 	status := map[string]interface{}{"is_active": false}
 	sb, _ := json.Marshal(status)
-	resp, _ = AuthRequest(t, token, "PUT", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d", emailID), sb)
+	resp, _ = AuthRequest(t, token, "PUT", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d", emailID), sb)
 	if resp.StatusCode != 200 {
 		t.Fatalf("deactivate status=%d", resp.StatusCode)
 	}
 
 	status["is_active"] = true
 	sb, _ = json.Marshal(status)
-	resp, _ = AuthRequest(t, token, "PUT", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d", emailID), sb)
+	resp, _ = AuthRequest(t, token, "PUT", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d", emailID), sb)
 	if resp.StatusCode != 200 {
 		t.Fatalf("reactivate status=%d", resp.StatusCode)
 	}
 
 	// Filter by template_type and channel
-	resp, _ = AuthRequest(t, token, "GET", "http://localhost:8080/api/v1/templates?template_type=email", nil)
+	resp, _ = AuthRequest(t, token, "GET", testServerAPIBaseURL()+"/templates?template_type=email", nil)
 	if resp.StatusCode != 200 {
 		t.Fatalf("filter by type status=%d", resp.StatusCode)
 	}
 
-	resp, _ = AuthRequest(t, token, "GET", "http://localhost:8080/api/v1/templates?channel=EMAIL", nil)
+	resp, _ = AuthRequest(t, token, "GET", testServerAPIBaseURL()+"/templates?channel=EMAIL", nil)
 	if resp.StatusCode != 200 {
 		t.Fatalf("filter by channel status=%d", resp.StatusCode)
 	}
 
 	// Cleanup deletes
-	resp, _ = AuthRequest(t, token, "DELETE", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d", dupID), nil)
+	resp, _ = AuthRequest(t, token, "DELETE", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d", dupID), nil)
 	if resp.StatusCode != 204 {
 		t.Fatalf("delete dup status=%d", resp.StatusCode)
 	}
 
-	resp, _ = AuthRequest(t, token, "DELETE", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d", pdfID), nil)
+	resp, _ = AuthRequest(t, token, "DELETE", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d", pdfID), nil)
 	if resp.StatusCode != 204 {
 		t.Fatalf("delete pdf status=%d", resp.StatusCode)
 	}
 
-	resp, _ = AuthRequest(t, token, "DELETE", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d", emailID), nil)
+	resp, _ = AuthRequest(t, token, "DELETE", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d", emailID), nil)
 	if resp.StatusCode != 204 {
 		t.Fatalf("delete email status=%d", resp.StatusCode)
 	}
 
 	// Verify deleted templates return 404
-	resp, _ = AuthRequest(t, token, "GET", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d", emailID), nil)
+	resp, _ = AuthRequest(t, token, "GET", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d", emailID), nil)
 	if resp.StatusCode != 404 {
 		t.Fatalf("expected 404 for deleted email, got %d", resp.StatusCode)
 	}
 
-	resp, _ = AuthRequest(t, token, "GET", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d", pdfID), nil)
+	resp, _ = AuthRequest(t, token, "GET", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d", pdfID), nil)
 	if resp.StatusCode != 404 {
 		t.Fatalf("expected 404 for deleted pdf, got %d", resp.StatusCode)
 	}
 
-	resp, _ = AuthRequest(t, token, "GET", fmt.Sprintf("http://localhost:8080/api/v1/templates/%d", dupID), nil)
+	resp, _ = AuthRequest(t, token, "GET", fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d", dupID), nil)
 	if resp.StatusCode != 404 {
 		t.Fatalf("expected 404 for deleted dup, got %d", resp.StatusCode)
 	}

@@ -16,7 +16,7 @@ func TestAuthRegisterAndLogin(t *testing.T) {
 	token, email, username, _ := RegisterUserAndToken(t)
 
 	// Verify login by calling /auth/me
-	req, _ := http.NewRequest(http.MethodGet, "http://localhost:8080/api/v1/auth/me", nil)
+	req, _ := http.NewRequest(http.MethodGet, testServerAPIBaseURL()+"/auth/me", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	client := &http.Client{Timeout: 5 * time.Second}
 	resp, err := client.Do(req)

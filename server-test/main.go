@@ -122,7 +122,7 @@ func main() {
 		log.Fatalf("module registration failed: %v", err)
 	}
 	// Determine server bind address from environment with sensible fallbacks.
-	addr := ":8080"
+	addr := ":" + appConfig.Server.Port
 	// Prefer explicit SERVER_ADDR if provided (allows host:port or :port)
 	if v := strings.TrimSpace(os.Getenv("SERVER_ADDR")); v != "" {
 		addr = v
@@ -229,7 +229,9 @@ func loadLocalEnv() {
 		if len(val) >= 2 && ((val[0] == '"' && val[len(val)-1] == '"') || (val[0] == '\'' && val[len(val)-1] == '\'')) {
 			val = val[1 : len(val)-1]
 		}
-		os.Setenv(key, val)
+		if _, alreadySet := os.LookupEnv(key); !alreadySet {
+			os.Setenv(key, val)
+		}
 	}
 }
 

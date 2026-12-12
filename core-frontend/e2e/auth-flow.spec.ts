@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 
 // Test configuration
 const BASE_URL = 'http://localhost:3000';
-const API_BASE_URL = 'http://localhost:8080/api/v1';
+import { API_BASE_URL } from './api-base-url';
 
 // Test data
 const testUser = {
@@ -187,19 +187,30 @@ test.describe('Authentication E2E Tests', () => {
     await page.fill('[data-testid="login-password"]', testUser.password);
     await page.click('[data-testid="login-submit"]');
     
-    await page.waitForTimeout(2000);
-    
-    // Should redirect away from login page after successful login
-    const loginSuccessUrl = page.url();
-    console.log(`📍 Current URL: ${loginSuccessUrl}`);
-    expect(loginSuccessUrl).not.toContain('/login');
+    await expect(page).toHaveURL(/\/dashboard(?:[/?#]|$)/, { timeout: 5000 });
+    console.log(`📍 Current URL: ${page.url()}`);
     
     console.log('✅ Registration flow with email verification completed successfully');
   });
 
   test('should complete login flow', async ({ page }) => {
     console.log('🧪 Testing login form UI...');
-    
+
+    const uniqueId = `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+    const loginEmail = `login_${uniqueId}@example.com`;
+    const registerResponse = await page.request.post(`${API_BASE_URL}/auth/register`, {
+      data: {
+        username: `login_${uniqueId}`,
+        email: loginEmail,
+        password: testUser.password,
+        first_name: testUser.firstName,
+        last_name: testUser.lastName,
+        company_name: `Test Company ${uniqueId}`,
+        accept_terms: true
+      }
+    });
+    expect(registerResponse.status()).toBe(201);
+
     // Navigate to login page
     await page.goto('/login');
     await page.waitForLoadState('networkidle');
@@ -208,20 +219,15 @@ test.describe('Authentication E2E Tests', () => {
     await expect(page.locator('[data-testid="login-email"]')).toBeVisible();
     await expect(page.locator('[data-testid="login-password"]')).toBeVisible();
     await expect(page.locator('[data-testid="login-submit"]')).toBeVisible();
-    
-    // Fill login form with test data (this will fail due to email verification requirement)
-    await page.fill('[data-testid="login-email"]', testUser.email);
+
+    await page.fill('[data-testid="login-email"]', loginEmail);
     await page.fill('[data-testid="login-password"]', testUser.password);
-    
+
     // Submit login
     await page.click('[data-testid="login-submit"]');
-    
-    // Wait for response
-    await page.waitForTimeout(4000);
-    const currentUrl = page.url();
-    console.log('Current URL after login:', currentUrl);
-    
-    expect(currentUrl).toContain('/dashboard')
+
+    await expect(page).toHaveURL(/\/dashboard(?:[/?#]|$)/, { timeout: 5000 });
+    console.log('Current URL after login:', page.url());
     
     console.log('✅ Login form test completed');
   });

@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 // Test configuration
-const API_BASE_URL = 'http://localhost:8080/api/v1';
+import { API_BASE_URL } from './api-base-url';
 
 test.describe('Vue App E2E Tests', () => {
   test('visits the app root url without authentication', async ({ page }) => {

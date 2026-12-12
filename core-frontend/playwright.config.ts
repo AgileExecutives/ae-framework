@@ -1,8 +1,10 @@
 import process from 'node:process'
 import { defineConfig, devices } from '@playwright/test'
 
+process.loadEnvFile?.('./.env')
 const isCI = !!process.env.CI
 const frontendPort = isCI ? 4173 : 3005
+const backendPort = process.env.PORT || '8081'
 
 /**
  * Read environment variables from file.
@@ -106,9 +108,9 @@ export default defineConfig({
   /* Run your local dev server before starting the tests */
   webServer: [
     {
-      command: 'cd ../server-test && USE_IN_MEMORY_DB=true MOCK_EMAIL=true RATE_LIMIT_ENABLED=false FEATURE_EMAIL_VERIFICATION=false go run .',
-      port: 8080,
-      reuseExistingServer: !isCI,
+      command: `cd ../server-test && SERVER_ADDR=:${backendPort} USE_IN_MEMORY_DB=true MOCK_EMAIL=true RATE_LIMIT_ENABLED=false FEATURE_EMAIL_VERIFICATION=false go run .`,
+      port: Number(backendPort),
+      reuseExistingServer: false,
       timeout: 120 * 1000,
     },
     {

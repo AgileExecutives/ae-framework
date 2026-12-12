@@ -345,14 +345,54 @@ func (h *AuthHandlers) ChangePassword(c *gin.Context) {
 	c.JSON(http.StatusOK, models.SuccessResponse("Password changed successfully", nil))
 }
 
-// VerifyEmail stub
+// VerifyEmail validates a verification token and persists the user's verified state.
 func (h *AuthHandlers) VerifyEmail(c *gin.Context) {
-	c.JSON(http.StatusOK, models.SuccessResponse("Email verified", nil))
+	token := c.Param("token")
+	if token == "" {
+		c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("Missing token", "Verification token is required"))
+		return
+	}
+
+	userID, email, err := auth.ValidateVerificationToken(token)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("Invalid or expired token", err.Error()))
+		return
+	}
+
+	user, err := h.authService.FindByID(c.Request.Context(), uint(userID))
+	if err != nil || user == nil || user.Email != email {
+		c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("User not found", "Invalid verification token"))
+		return
+	}
+	if user.EmailVerified {
+		c.JSON(http.StatusOK, models.SuccessResponse("Email already verified", nil))
+		return
+	}
+
+	now := time.Now()
+	user.EmailVerified = true
+	user.EmailVerifiedAt = &now
+	if err := h.authService.SaveUser(c.Request.Context(), user); err != nil {
+		c.JSON(http.StatusInternalServerError, models.ErrorResponseFunc("Failed to verify email", err.Error()))
+		return
+	}
+
+	c.JSON(http.StatusOK, models.SuccessResponse("Email verified successfully. You can now log in.", nil))
 }
 
-// CheckVerificationToken stub
+// CheckVerificationToken validates a verification token without changing user state.
 func (h *AuthHandlers) CheckVerificationToken(c *gin.Context) {
-	c.JSON(http.StatusOK, models.SuccessResponse("Token OK", nil))
+	token := c.Param("token")
+	userID, email, err := auth.ValidateVerificationToken(token)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, models.ErrorResponseFunc("Invalid or expired verification token", err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, models.SuccessResponse("Token is valid", gin.H{
+		"valid":   true,
+		"email":   email,
+		"user_id": userID,
+	}))
 }
 
 // ForgotPassword stub

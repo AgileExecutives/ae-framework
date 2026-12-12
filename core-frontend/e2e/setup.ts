@@ -1,6 +1,6 @@
 import { request } from '@playwright/test';
 
-const API_BASE_URL = 'http://localhost:8080/api/v1';
+import { API_BASE_URL } from './api-base-url';
 
 export default async function globalSetup() {
   console.log('🔧 Verifying server setup...');
@@ -17,7 +17,7 @@ export default async function globalSetup() {
   // Check if server is running and properly configured
   try {
     // First try the direct health endpoint for configuration details
-    const directHealthResponse = await fetch('http://localhost:8080/health');
+    const directHealthResponse = await fetch(API_BASE_URL.replace(/\/api\/v1$/, '/health'));
     if (directHealthResponse.ok) {
       const healthData = await directHealthResponse.json();
       console.log('🔍 Server configuration check:');

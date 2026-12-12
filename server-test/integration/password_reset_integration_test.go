@@ -15,13 +15,13 @@ func TestPasswordResetFullFlow(t *testing.T) {
 
 	payload := map[string]string{"email": email}
 	pb, _ := json.Marshal(payload)
-	resp, _ := AuthRequest(t, "", "POST", "http://localhost:8080/api/v1/auth/forgot-password", pb)
+	resp, _ := AuthRequest(t, "", "POST", testServerAPIBaseURL()+"/auth/forgot-password", pb)
 	if resp.StatusCode != 200 {
 		t.Fatalf("forgot-password failed status=%d", resp.StatusCode)
 	}
 
 	// Retrieve latest mock emails
-	resp, respBody := AuthRequest(t, "", "GET", "http://localhost:8080/api/v1/emails/latest-emails", nil)
+	resp, respBody := AuthRequest(t, "", "GET", testServerAPIBaseURL()+"/emails/latest-emails", nil)
 	if resp.StatusCode != 200 {
 		t.Fatalf("latest-emails failed status=%d body=%s", resp.StatusCode, string(respBody))
 	}
@@ -46,7 +46,7 @@ func TestPasswordResetFullFlow(t *testing.T) {
 	// Reset password using token
 	newPw := map[string]string{"new_password": "NewPass!234"}
 	nb, _ := json.Marshal(newPw)
-	resetURL := "http://localhost:8080/api/v1/auth/new-password/" + token
+	resetURL := testServerAPIBaseURL() + "/auth/new-password/" + token
 	resp, _ = AuthRequest(t, "", "POST", resetURL, nb)
 	if resp.StatusCode != 200 {
 		t.Fatalf("reset password failed status=%d", resp.StatusCode)
@@ -55,7 +55,7 @@ func TestPasswordResetFullFlow(t *testing.T) {
 	// Login with new password
 	login := map[string]string{"email": email, "password": "NewPass!234"}
 	lb, _ := json.Marshal(login)
-	resp, _ = AuthRequest(t, "", "POST", "http://localhost:8080/api/v1/auth/login", lb)
+	resp, _ = AuthRequest(t, "", "POST", testServerAPIBaseURL()+"/auth/login", lb)
 	if resp.StatusCode != 200 {
 		t.Fatalf("login failed status=%d", resp.StatusCode)
 	}

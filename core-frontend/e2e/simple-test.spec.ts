@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test';
 
-const API_BASE_URL = 'http://localhost:8080/api/v1';
+import { API_BASE_URL } from './api-base-url';
 
 test.describe('Simple Form Tests', () => {
   test('should find registration form elements', async ({ page }) => {

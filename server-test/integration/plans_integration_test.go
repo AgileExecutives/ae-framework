@@ -15,13 +15,13 @@ func TestPlansBasicCRUD(t *testing.T) {
 	token, _, _, _ := RegisterUserAndToken(t)
 
 	// GET /api/v1/plans
-	resp, _ := AuthRequest(t, token, "GET", "http://localhost:8080/api/v1/plans", nil)
+	resp, _ := AuthRequest(t, token, "GET", testServerAPIBaseURL()+"/plans", nil)
 	if resp.StatusCode != 200 {
 		t.Fatalf("GET plans status=%d", resp.StatusCode)
 	}
 
 	// GET /api/v1/plans/1
-	resp, _ = AuthRequest(t, token, "GET", "http://localhost:8080/api/v1/plans/1", nil)
+	resp, _ = AuthRequest(t, token, "GET", testServerAPIBaseURL()+"/plans/1", nil)
 	if resp.StatusCode != 200 {
 		t.Fatalf("GET plan/1 status=%d", resp.StatusCode)
 	}
@@ -38,7 +38,7 @@ func TestPlansBasicCRUD(t *testing.T) {
 		"active":         true,
 	}
 	pb, _ := json.Marshal(plan)
-	resp, body := AuthRequest(t, token, "POST", "http://localhost:8080/api/v1/plans", pb)
+	resp, body := AuthRequest(t, token, "POST", testServerAPIBaseURL()+"/plans", pb)
 	if resp.StatusCode != 201 && resp.StatusCode != 200 {
 		t.Fatalf("create plan failed status=%d body=%s", resp.StatusCode, string(body))
 	}

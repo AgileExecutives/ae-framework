@@ -6,9 +6,21 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"os"
 	"testing"
 	"time"
 )
+
+func testServerAPIBaseURL() string {
+	if baseURL := os.Getenv("API_BASE_URL"); baseURL != "" {
+		return baseURL
+	}
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8081"
+	}
+	return "http://localhost:" + port + "/api/v1"
+}
 
 // RegisterUserAndToken registers a fresh user and returns an auth token.
 func RegisterUserAndToken(t *testing.T) (string, string, string, string) {
@@ -26,7 +38,7 @@ func RegisterUserAndToken(t *testing.T) (string, string, string, string) {
 	}
 	b, _ := json.Marshal(reg)
 	client := &http.Client{Timeout: 5 * time.Second}
-	resp, err := client.Post("http://localhost:8080/api/v1/auth/register", "application/json", bytes.NewReader(b))
+	resp, err := client.Post(testServerAPIBaseURL()+"/auth/register", "application/json", bytes.NewReader(b))
 	if err != nil {
 		t.Fatalf("helper register request failed: %v", err)
 	}
@@ -82,7 +94,7 @@ func AuthRequest(t *testing.T, token, method, url string, body []byte) (*http.Re
 func CreateTemplate(t *testing.T, token string, payload map[string]interface{}) int {
 	t.Helper()
 	b, _ := json.Marshal(payload)
-	resp, body := AuthRequest(t, token, "POST", "http://localhost:8080/api/v1/templates", b)
+	resp, body := AuthRequest(t, token, "POST", testServerAPIBaseURL()+"/templates", b)
 	if resp.StatusCode != 201 {
 		t.Fatalf("create template failed status=%d body=%s", resp.StatusCode, string(body))
 	}
@@ -98,14 +110,14 @@ func CreateTemplate(t *testing.T, token string, payload map[string]interface{}) 
 func RenderTemplate(t *testing.T, token string, payload map[string]interface{}) (int, []byte) {
 	t.Helper()
 	b, _ := json.Marshal(payload)
-	resp, body := AuthRequest(t, token, "POST", "http://localhost:8080/api/v1/templates/render", b)
+	resp, body := AuthRequest(t, token, "POST", testServerAPIBaseURL()+"/templates/render", b)
 	return resp.StatusCode, body
 }
 
 // DeleteTemplate deletes a template by id and returns the status code.
 func DeleteTemplate(t *testing.T, token string, id int) int {
 	t.Helper()
-	url := fmt.Sprintf("http://localhost:8080/api/v1/templates/%d", id)
+	url := fmt.Sprintf(testServerAPIBaseURL()+"/templates/%d", id)
 	resp, body := AuthRequest(t, token, "DELETE", url, nil)
 	_ = body
 	return resp.StatusCode

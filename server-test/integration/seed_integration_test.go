@@ -24,7 +24,7 @@ func TestDatabaseSeeding(t *testing.T) {
 	creds := map[string]string{"email": "testuser@unburdy.de", "password": "newpass123"}
 	b, _ := json.Marshal(creds)
 
-	resp, err := client.Post("http://localhost:8080/api/v1/auth/login", "application/json", bytes.NewReader(b))
+	resp, err := client.Post(testServerAPIBaseURL()+"/auth/login", "application/json", bytes.NewReader(b))
 	if err != nil {
 		t.Fatalf("admin login request failed: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestDatabaseSeeding(t *testing.T) {
 	}
 
 	// call /auth/me to confirm token is accepted
-	req, _ := http.NewRequest(http.MethodGet, "http://localhost:8080/api/v1/auth/me", nil)
+	req, _ := http.NewRequest(http.MethodGet, testServerAPIBaseURL()+"/auth/me", nil)
 	req.Header.Set("Authorization", "Bearer "+token)
 	r, err := client.Do(req)
 	if err != nil {

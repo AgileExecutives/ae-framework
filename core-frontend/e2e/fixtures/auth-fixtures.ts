@@ -1,6 +1,6 @@
 import { test as base, request as playwrightRequest } from '@playwright/test';
 
-const API_BASE_URL = 'http://localhost:8080/api/v1';
+import { API_BASE_URL } from '../api-base-url';
 
 export interface AuthUser {
   username: string;

@@ -2,6 +2,7 @@ package user
 
 import (
 	"context"
+	"embed"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -26,6 +27,9 @@ import (
 	documentStorage "github.com/AgileExecutives/ae-framework/shared-modules/documents/services/storage"
 	"gorm.io/datatypes"
 )
+
+//go:embed templates/*.html
+var templateFiles embed.FS
 
 // UserModule provides core authentication, user management, and contact functionality
 type UserModule struct {
@@ -198,9 +202,11 @@ func (m *UserModule) seedUserTemplates(ctx core.ModuleContext, tenantID uint) er
 
 	var organization struct{ ID uint }
 	var organizationID *uint
-	if err := ctx.DB.Table("organizations").Select("id").
-		Where("tenant_id = ?", tenantID).Order("id ASC").Take(&organization).Error; err == nil && organization.ID > 0 {
-		organizationID = &organization.ID
+	if ctx.DB.Migrator().HasTable("organizations") {
+		if err := ctx.DB.Table("organizations").Select("id").
+			Where("tenant_id = ?", tenantID).Order("id ASC").Take(&organization).Error; err == nil && organization.ID > 0 {
+			organizationID = &organization.ID
+		}
 	}
 
 	specs := []struct {
@@ -275,6 +281,11 @@ func (m *UserModule) seedUserTemplates(ctx core.ModuleContext, tenantID uint) er
 			}
 		}
 		if len(content) == 0 {
+			if data, err := templateFiles.ReadFile(filepath.ToSlash(filepath.Join("templates", spec.fileName))); err == nil {
+				content = data
+			}
+		}
+		if len(content) == 0 {
 			return fmt.Errorf("seed user template %s: content file %s not found", spec.key, spec.fileName)
 		}
 
@@ -329,13 +340,15 @@ func (m *UserModule) seedUserTemplates(ctx core.ModuleContext, tenantID uint) er
 		if err := ctx.DB.Create(&templateRecord).Error; err != nil {
 			return fmt.Errorf("create user template %s: %w", spec.key, err)
 		}
-		ctx.DB.Model(&documentEntities.Document{}).
-			Where("tenant_id = ? AND storage_key = ?", tenantID, storageKey).
-			Updates(map[string]interface{}{
-				"organization_id": organizationID,
-				"reference_type":  "template",
-				"reference_id":    templateRecord.ID,
-			})
+		if ctx.DB.Migrator().HasTable(&documentEntities.Document{}) {
+			ctx.DB.Model(&documentEntities.Document{}).
+				Where("tenant_id = ? AND storage_key = ?", tenantID, storageKey).
+				Updates(map[string]interface{}{
+					"organization_id": organizationID,
+					"reference_type":  "template",
+					"reference_id":    templateRecord.ID,
+				})
+		}
 	}
 	return nil
 }

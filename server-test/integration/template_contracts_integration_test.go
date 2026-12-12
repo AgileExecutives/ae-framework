@@ -41,7 +41,7 @@ func TestTemplateContractsEndpoints(t *testing.T) {
 	}
 
 	// List all contracts
-	resp, body, err := authReq("GET", "http://localhost:8080/api/v1/templates/contracts", nil)
+	resp, body, err := authReq("GET", testServerAPIBaseURL()+"/templates/contracts", nil)
 	if err != nil {
 		t.Fatalf("list contracts failed: %v", err)
 	}
@@ -50,7 +50,7 @@ func TestTemplateContractsEndpoints(t *testing.T) {
 	}
 
 	// Get welcome contract
-	resp, body, err = authReq("GET", "http://localhost:8080/api/v1/templates/contracts/welcome", nil)
+	resp, body, err = authReq("GET", testServerAPIBaseURL()+"/templates/contracts/welcome", nil)
 	if err != nil {
 		t.Fatalf("get welcome contract failed: %v", err)
 	}
@@ -67,7 +67,7 @@ func TestTemplateContractsEndpoints(t *testing.T) {
 	}
 
 	// Get booking_confirmation contract
-	resp, body, err = authReq("GET", "http://localhost:8080/api/v1/templates/contracts/booking_confirmation", nil)
+	resp, body, err = authReq("GET", testServerAPIBaseURL()+"/templates/contracts/booking_confirmation", nil)
 	if err != nil {
 		t.Fatalf("get booking contract failed: %v", err)
 	}
@@ -76,7 +76,7 @@ func TestTemplateContractsEndpoints(t *testing.T) {
 	}
 
 	// Get password_reset contract
-	resp, body, err = authReq("GET", "http://localhost:8080/api/v1/templates/contracts/password_reset", nil)
+	resp, body, err = authReq("GET", testServerAPIBaseURL()+"/templates/contracts/password_reset", nil)
 	if err != nil {
 		t.Fatalf("get password reset contract failed: %v", err)
 	}
@@ -85,7 +85,7 @@ func TestTemplateContractsEndpoints(t *testing.T) {
 	}
 
 	// Get invoice contract
-	resp, body, err = authReq("GET", "http://localhost:8080/api/v1/templates/contracts/invoice", nil)
+	resp, body, err = authReq("GET", testServerAPIBaseURL()+"/templates/contracts/invoice", nil)
 	if err != nil {
 		t.Fatalf("get invoice contract failed: %v", err)
 	}
@@ -94,7 +94,7 @@ func TestTemplateContractsEndpoints(t *testing.T) {
 	}
 
 	// Get sample data for welcome
-	resp, body, err = authReq("GET", "http://localhost:8080/api/v1/templates/contracts/welcome/sample-data", nil)
+	resp, body, err = authReq("GET", testServerAPIBaseURL()+"/templates/contracts/welcome/sample-data", nil)
 	if err != nil {
 		t.Fatalf("get welcome sample failed: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestTemplateContractsEndpoints(t *testing.T) {
 	// Validate valid data against welcome
 	valid := map[string]interface{}{"FirstName": "John", "LastName": "Doe", "OrganizationName": "Test Company"}
 	vb, _ := json.Marshal(valid)
-	resp, body, err = authReq("POST", "http://localhost:8080/api/v1/templates/contracts/welcome/validate", vb)
+	resp, body, err = authReq("POST", testServerAPIBaseURL()+"/templates/contracts/welcome/validate", vb)
 	if err != nil {
 		t.Fatalf("validate welcome failed: %v", err)
 	}
@@ -124,7 +124,7 @@ func TestTemplateContractsEndpoints(t *testing.T) {
 	// Validate invalid data (missing LastName)
 	invalid := map[string]interface{}{"FirstName": "John"}
 	ib, _ := json.Marshal(invalid)
-	resp, body, err = authReq("POST", "http://localhost:8080/api/v1/templates/contracts/welcome/validate", ib)
+	resp, body, err = authReq("POST", testServerAPIBaseURL()+"/templates/contracts/welcome/validate", ib)
 	if err != nil {
 		t.Fatalf("validate welcome invalid failed: %v", err)
 	}
@@ -146,7 +146,7 @@ func TestTemplateContractsEndpoints(t *testing.T) {
 		"OrganizationData": map[string]interface{}{"Name": "Test Organization GmbH", "Address": map[string]interface{}{"Street": "Organization St 1", "City": "Berlin", "PostalCode": "10115", "Country": "Germany"}, "TaxId": "DE987654321", "Email": "billing@testorg.com", "Phone": "+49 30 12345678"},
 	}
 	ibb, _ := json.Marshal(invoice)
-	resp, body, err = authReq("POST", "http://localhost:8080/api/v1/templates/contracts/invoice/validate", ibb)
+	resp, body, err = authReq("POST", testServerAPIBaseURL()+"/templates/contracts/invoice/validate", ibb)
 	if err != nil {
 		t.Fatalf("invoice validate failed: %v", err)
 	}
@@ -162,7 +162,7 @@ func TestTemplateContractsEndpoints(t *testing.T) {
 	}
 
 	// Non-existent contract should return 404
-	resp, body, err = authReq("GET", "http://localhost:8080/api/v1/templates/contracts/non_existent_contract", nil)
+	resp, body, err = authReq("GET", testServerAPIBaseURL()+"/templates/contracts/non_existent_contract", nil)
 	if err != nil {
 		t.Fatalf("get non-existent contract failed: %v", err)
 	}

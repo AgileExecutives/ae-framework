@@ -6,6 +6,7 @@ import (
 
 	"github.com/AgileExecutives/ae-framework/serverbase/modules/user/repo"
 	"github.com/AgileExecutives/ae-framework/serverbase/modules/user/services"
+	"github.com/AgileExecutives/ae-framework/serverbase/pkg/auth"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/models"
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/testutils"
@@ -60,4 +61,36 @@ func TestRegister_ExistingUser_Path_UsesAuthService(t *testing.T) {
 	payload := map[string]interface{}{"email": u.Email, "password": newPass, "accept_terms": true, "username": "existuser", "first_name": "Exist", "last_name": "User"}
 	w := testutils.MakeJSONRequest(t, router, "POST", "/auth/register", payload)
 	require.Equal(t, 200, w.Code)
+}
+
+func TestVerifyEmail_PersistsVerifiedState(t *testing.T) {
+	os.Setenv("JWT_SECRET", "test-secret")
+	defer os.Unsetenv("JWT_SECRET")
+
+	fake := repo.NewInMemoryUserRepo()
+	logger := testutils.NewMockLogger()
+	authSvc := services.NewAuthServiceWithRepo(fake, nil, fake, fake, logger)
+
+	u := &models.User{
+		Email:         "verify@example.com",
+		Active:        true,
+		EmailVerified: false,
+	}
+	require.NoError(t, fake.Save(nil, u))
+
+	token, err := auth.GenerateVerificationToken(u.Email, u.ID)
+	require.NoError(t, err)
+
+	ctx := core.ModuleContext{DB: nil, Logger: logger}
+	h := NewAuthHandlers(ctx, authSvc, logger)
+	router := testutils.SetupTestRouter()
+	router.GET("/auth/verify-email/:token", h.VerifyEmail)
+
+	w := testutils.MakeJSONRequest(t, router, "GET", "/auth/verify-email/"+token, nil)
+	require.Equal(t, 200, w.Code)
+
+	verified, err := authSvc.FindByID(t.Context(), u.ID)
+	require.NoError(t, err)
+	require.True(t, verified.EmailVerified)
+	require.NotNil(t, verified.EmailVerifiedAt)
 }
