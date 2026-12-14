@@ -177,25 +177,19 @@ func (s *InvoiceService) SendReminder(ctx context.Context, tenantID, invoiceID u
 		return nil, fmt.Errorf("invoice not found: %w", err)
 	}
 
-	// Validate status - can only send reminders for sent or overdue invoices
-	if invoice.Status != entities.InvoiceStatusSent && invoice.Status != entities.InvoiceStatusOverdue {
-		return nil, errors.New("can only send reminders for sent or overdue invoices")
+	// Validate the canonical overdue-reminder action.
+	if err := workflow.ValidateSendReminder(workflow.Status(invoice.Status)); err != nil {
+		return nil, err
 	}
 
-	// Check if invoice is overdue
+	// Update reminder information. Status overdue is validated above and remains
+	// overdue; due-date calculation is an optional product-specific step.
 	now := time.Now()
-	var newStatus entities.InvoiceStatus
-	if invoice.DueDate != nil && invoice.DueDate.Before(now) {
-		newStatus = entities.InvoiceStatusOverdue
-	} else {
-		newStatus = invoice.Status
-	}
 
 	// Update reminder counter and timestamp
 	if err := s.db.WithContext(ctx).Model(&invoice).Updates(map[string]interface{}{
 		"num_reminders":    invoice.NumReminders + 1,
 		"reminder_sent_at": &now,
-		"status":           newStatus,
 	}).Error; err != nil {
 		return nil, fmt.Errorf("failed to update reminder: %w", err)
 	}

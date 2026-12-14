@@ -40,3 +40,27 @@ func TestGenerateInvoiceNumber_InMemoryRepo(t *testing.T) {
 		t.Fatalf("expected non-empty format")
 	}
 }
+
+func TestDocumentTypeSpecificNumbers(t *testing.T) {
+	r := repo.NewInMemoryInvoiceRepo()
+	svc := NewInvoiceNumberServiceWithRepo(r)
+	ctx := context.Background()
+
+	invoiceConfig := DefaultInvoiceConfig()
+	invoiceConfig.Prefix = "INV"
+	invoice, err := svc.GenerateInvoiceNumber(ctx, 1, 2, invoiceConfig)
+	if err != nil {
+		t.Fatalf("generate invoice number: %v", err)
+	}
+
+	creditConfig := DefaultInvoiceConfig()
+	creditConfig.Prefix = "GU"
+	credit, err := svc.GenerateCreditNoteNumber(ctx, 1, 2, creditConfig)
+	if err != nil {
+		t.Fatalf("generate credit note number: %v", err)
+	}
+
+	if invoice.Sequence != 1 || credit.Sequence != 1 {
+		t.Fatalf("invoice and credit note sequences must be independent, got invoice=%d credit=%d", invoice.Sequence, credit.Sequence)
+	}
+}

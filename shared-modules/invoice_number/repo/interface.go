@@ -8,7 +8,7 @@ import (
 
 // InvoiceNumberRepo defines persistence operations for invoice numbers
 type InvoiceNumberRepo interface {
-	Find(ctx context.Context, tenantID, organizationID uint, year, month int) (*entities.InvoiceNumber, error)
+	Find(ctx context.Context, tenantID, organizationID uint, year, month int, format string) (*entities.InvoiceNumber, error)
 	Create(ctx context.Context, rec *entities.InvoiceNumber) error
 	Update(ctx context.Context, rec *entities.InvoiceNumber) error
 	CreateLog(ctx context.Context, log *entities.InvoiceNumberLog) error

@@ -803,6 +803,18 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 			if strings.TrimSpace(t.TemplateKey) == "" {
 				t.TemplateKey = "free-invoice"
 			}
+		} else if t.TemplateType == "credit_note" {
+			t.Module = "client-management"
+			t.Channel = templateentities.ChannelPDF
+			if strings.TrimSpace(t.TemplateKey) == "" {
+				t.TemplateKey = "credit-note"
+			}
+		} else if t.TemplateType == "reminder_invoice" {
+			t.Module = "client-management"
+			t.Channel = templateentities.ChannelPDF
+			if strings.TrimSpace(t.TemplateKey) == "" {
+				t.TemplateKey = "reminder-invoice"
+			}
 		} else if t.TemplateType == "invoice" {
 			t.Module = "client-management"
 			t.Channel = templateentities.ChannelPDF
@@ -876,6 +888,18 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 			t.Channel = templateentities.ChannelPDF
 			if strings.TrimSpace(t.TemplateKey) == "" {
 				t.TemplateKey = "free-invoice"
+			}
+		} else if t.TemplateType == "credit_note" {
+			t.Module = "client-management"
+			t.Channel = templateentities.ChannelPDF
+			if strings.TrimSpace(t.TemplateKey) == "" {
+				t.TemplateKey = "credit-note"
+			}
+		} else if t.TemplateType == "reminder_invoice" {
+			t.Module = "client-management"
+			t.Channel = templateentities.ChannelPDF
+			if strings.TrimSpace(t.TemplateKey) == "" {
+				t.TemplateKey = "reminder-invoice"
 			}
 		} else if t.TemplateType == "invoice" {
 			t.Module = "client-management"

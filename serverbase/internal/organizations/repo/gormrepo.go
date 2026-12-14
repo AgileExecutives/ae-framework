@@ -37,7 +37,20 @@ func (r *GormOrganizationRepo) ListByTenant(ctx context.Context, offset, limit i
 	if err := r.db.WithContext(ctx).Model(&models.Organization{}).Where("tenant_id = ?", tenantID).Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
-	if err := r.db.WithContext(ctx).Where("tenant_id = ?", tenantID).Offset(offset).Limit(limit).Find(&organizations).Error; err != nil {
+	if err := r.db.WithContext(ctx).
+		Select(
+			"id", "tenant_id", "name", "owner_name", "owner_title",
+			"street_address", "zip", "city", "email", "phone",
+			"tax_id", "tax_rate", "tax_ust_id", "unit_price",
+			"bank_account_owner", "bank_account_bank", "bank_account_bic", "bank_account_iban",
+			"additional_payment_methods", "invoice_content", "legal_notice_url",
+			"privacy_policy_url", "logo_content_type", "logo_print_content_type",
+			"created_at", "updated_at", "deleted_at",
+		).
+		Where("tenant_id = ?", tenantID).
+		Offset(offset).
+		Limit(limit).
+		Find(&organizations).Error; err != nil {
 		return nil, 0, err
 	}
 	return organizations, total, nil

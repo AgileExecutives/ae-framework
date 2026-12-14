@@ -170,6 +170,9 @@ func (app *Application) startModulesAndSeed(ctx context.Context) error {
 	}
 	if !isEmpty {
 		app.logger.Info("Database already contains tenants; skipping startup seed")
+		if err := app.registerContracts(); err != nil {
+			return fmt.Errorf("failed to reconcile contracts for existing database: %w", err)
+		}
 		return nil
 	}
 
@@ -178,6 +181,9 @@ func (app *Application) startModulesAndSeed(ctx context.Context) error {
 		return fmt.Errorf("failed to seed database: %w", err)
 	}
 
+	if err := app.registerContracts(); err != nil {
+		return fmt.Errorf("failed to register contracts after startup seed: %w", err)
+	}
 	return nil
 }
 

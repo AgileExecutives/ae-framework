@@ -72,9 +72,11 @@ type IntervalArray []IntervalType
 // Value implements the driver.Valuer interface
 func (a IntervalArray) Value() (driver.Value, error) {
 	if a == nil {
-		return json.Marshal([]IntervalType{})
+		data, err := json.Marshal([]IntervalType{})
+		return string(data), err
 	}
-	return json.Marshal(a)
+	data, err := json.Marshal(a)
+	return string(data), err
 }
 
 // Scan implements the sql.Scanner interface
@@ -105,7 +107,8 @@ type WeeklyAvailability struct {
 
 // Value implements the driver.Valuer interface
 func (w WeeklyAvailability) Value() (driver.Value, error) {
-	return json.Marshal(w)
+	data, err := json.Marshal(w)
+	return string(data), err
 }
 
 // Scan implements the sql.Scanner interface
@@ -140,9 +143,11 @@ type DateRangeArray []DateRange
 // Value implements the driver.Valuer interface
 func (d DateRangeArray) Value() (driver.Value, error) {
 	if d == nil {
-		return json.Marshal([]DateRange{})
+		data, err := json.Marshal([]DateRange{})
+		return string(data), err
 	}
-	return json.Marshal(d)
+	data, err := json.Marshal(d)
+	return string(data), err
 }
 
 // Scan implements the sql.Scanner interface
@@ -166,9 +171,11 @@ type MinutesArray []int
 // Value implements the driver.Valuer interface for MinutesArray
 func (m MinutesArray) Value() (driver.Value, error) {
 	if m == nil {
-		return json.Marshal([]int{})
+		data, err := json.Marshal([]int{})
+		return string(data), err
 	}
-	return json.Marshal(m)
+	data, err := json.Marshal(m)
+	return string(data), err
 }
 
 // Scan implements the sql.Scanner interface for MinutesArray

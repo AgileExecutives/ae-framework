@@ -66,6 +66,9 @@ func (s *TemplateService) RenderTemplate(ctx context.Context, tenantID uint, tem
 	if strings.TrimSpace(content) == "" && record.StorageKey != "" {
 		candidates := []string{
 			record.StorageKey,
+			filepath.Join("startupseed", "pdf_templates", filepath.Base(record.StorageKey)),
+			filepath.Join("..", "backend", "startupseed", "pdf_templates", filepath.Base(record.StorageKey)),
+			filepath.Join("..", "..", "unburdy", "backend", "startupseed", "pdf_templates", filepath.Base(record.StorageKey)),
 			filepath.Join("startupseed", "email_templates", filepath.Base(record.StorageKey)),
 			filepath.Join("..", "backend", "startupseed", "email_templates", filepath.Base(record.StorageKey)),
 			filepath.Join("..", "..", "server-test", "templates", filepath.Base(record.StorageKey)),

@@ -24,7 +24,14 @@ type InvoiceNumberConfig struct {
 	Padding      int
 	Separator    string
 	ResetMonthly bool
+	DocumentType string
 }
+
+const (
+	DocumentTypeInvoice    = "invoice"
+	DocumentTypeCreditNote = "credit_note"
+	DocumentTypeReminder   = "reminder"
+)
 
 // DefaultInvoiceConfig returns the default configuration
 func DefaultInvoiceConfig() InvoiceNumberConfig {
@@ -35,6 +42,7 @@ func DefaultInvoiceConfig() InvoiceNumberConfig {
 		Padding:      4,
 		Separator:    "-",
 		ResetMonthly: true,
+		DocumentType: DocumentTypeInvoice,
 	}
 }
 
@@ -112,6 +120,7 @@ func (s *InvoiceNumberService) GenerateInvoiceNumber(
 		Month:          month,
 		Sequence:       sequence,
 		Status:         "active",
+		ReferenceType:  config.DocumentType,
 		GeneratedAt:    now,
 	}
 
@@ -164,6 +173,30 @@ func (s *InvoiceNumberService) GenerateNextInvoiceNumber(
 		}
 	}
 
+	return s.GenerateInvoiceNumber(ctx, tenantID, organizationID, config)
+}
+
+// GenerateCreditNoteNumber generates a number from the separate credit-note
+// document sequence. The caller may provide tenant/organization-specific format
+// settings through config.
+func (s *InvoiceNumberService) GenerateCreditNoteNumber(
+	ctx context.Context,
+	tenantID uint,
+	organizationID uint,
+	config InvoiceNumberConfig,
+) (*entities.InvoiceNumberResponse, error) {
+	config.DocumentType = DocumentTypeCreditNote
+	return s.GenerateInvoiceNumber(ctx, tenantID, organizationID, config)
+}
+
+// GenerateReminderNumber generates a number for reminder documents.
+func (s *InvoiceNumberService) GenerateReminderNumber(
+	ctx context.Context,
+	tenantID uint,
+	organizationID uint,
+	config InvoiceNumberConfig,
+) (*entities.InvoiceNumberResponse, error) {
+	config.DocumentType = DocumentTypeReminder
 	return s.GenerateInvoiceNumber(ctx, tenantID, organizationID, config)
 }
 
@@ -246,7 +279,8 @@ func (s *InvoiceNumberService) getNextSequenceFromDB(
 	config InvoiceNumberConfig,
 ) (int, error) {
 	if s.repo != nil {
-		rec, err := s.repo.Find(ctx, tenantID, organizationID, year, month)
+		format := s.getFormatString(config)
+		rec, err := s.repo.Find(ctx, tenantID, organizationID, year, month, format)
 		if err != nil {
 			// treat as not found
 			rec = nil
@@ -277,8 +311,8 @@ func (s *InvoiceNumberService) getNextSequenceFromDB(
 	var record entities.InvoiceNumber
 
 	err := s.db.Where(
-		"tenant_id = ? AND organization_id = ? AND year = ? AND month = ?",
-		tenantID, organizationID, year, month,
+		"tenant_id = ? AND organization_id = ? AND year = ? AND month = ? AND format = ?",
+		tenantID, organizationID, year, month, s.getFormatString(config),
 	).First(&record).Error
 
 	if err == gorm.ErrRecordNotFound {

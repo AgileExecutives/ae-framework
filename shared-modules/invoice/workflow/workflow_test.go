@@ -51,6 +51,24 @@ func TestValidateDirectCancellation(t *testing.T) {
 	}
 }
 
+func TestTransitionTableAndActions(t *testing.T) {
+	if !CanTransition(StatusDraft, StatusFinalized) {
+		t.Error("draft -> finalized must be allowed")
+	}
+	if CanTransition(StatusPaid, StatusSent) {
+		t.Error("paid -> sent must be rejected")
+	}
+	if !CanPerformAction(StatusOverdue, ActionReminder) {
+		t.Error("reminder must be allowed for overdue invoices")
+	}
+	if CanPerformAction(StatusSent, ActionReminder) {
+		t.Error("reminder must be rejected for sent invoices")
+	}
+	if !CanPerformAction(StatusPaid, ActionCreditNote) {
+		t.Error("credit note must be allowed for paid invoices")
+	}
+}
+
 func TestCalculateVAT(t *testing.T) {
 	lines := []VATLine{
 		{Description: "Therapy", NetAmount: 100, Exempt: true},

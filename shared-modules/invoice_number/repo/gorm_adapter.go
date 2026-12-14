@@ -13,9 +13,12 @@ func NewGormInvoiceNumberRepo(db *gorm.DB) *GormInvoiceNumberRepo {
 	return &GormInvoiceNumberRepo{db: db}
 }
 
-func (r *GormInvoiceNumberRepo) Find(ctx context.Context, tenantID, organizationID uint, year, month int) (*entities.InvoiceNumber, error) {
+func (r *GormInvoiceNumberRepo) Find(ctx context.Context, tenantID, organizationID uint, year, month int, format string) (*entities.InvoiceNumber, error) {
 	var rec entities.InvoiceNumber
-	err := r.db.Where("tenant_id = ? AND organization_id = ? AND year = ? AND month = ?", tenantID, organizationID, year, month).First(&rec).Error
+	err := r.db.WithContext(ctx).Where(
+		"tenant_id = ? AND organization_id = ? AND year = ? AND month = ? AND format = ?",
+		tenantID, organizationID, year, month, format,
+	).First(&rec).Error
 	if err == gorm.ErrRecordNotFound {
 		return nil, nil
 	}

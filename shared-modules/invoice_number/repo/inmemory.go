@@ -20,14 +20,14 @@ func NewInMemoryInvoiceRepo() *InMemoryInvoiceRepo {
 	return &InMemoryInvoiceRepo{nextID: 1, records: make(map[string]*entities.InvoiceNumber), logs: make([]*entities.InvoiceNumberLog, 0)}
 }
 
-func keyFor(tid, oid uint, year, month int) string {
-	return fmt.Sprintf("%d_%d_%d_%d", tid, oid, year, month)
+func keyFor(tid, oid uint, year, month int, format string) string {
+	return fmt.Sprintf("%d_%d_%d_%d_%s", tid, oid, year, month, format)
 }
 
-func (r *InMemoryInvoiceRepo) Find(ctx context.Context, tenantID, organizationID uint, year, month int) (*entities.InvoiceNumber, error) {
+func (r *InMemoryInvoiceRepo) Find(ctx context.Context, tenantID, organizationID uint, year, month int, format string) (*entities.InvoiceNumber, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	k := keyFor(tenantID, organizationID, year, month)
+	k := keyFor(tenantID, organizationID, year, month, format)
 	if rec, ok := r.records[k]; ok {
 		copy := *rec
 		return &copy, nil
@@ -45,7 +45,7 @@ func (r *InMemoryInvoiceRepo) Create(ctx context.Context, rec *entities.InvoiceN
 		rec.ID = r.nextID
 		r.nextID++
 	}
-	k := keyFor(rec.TenantID, rec.OrganizationID, rec.Year, rec.Month)
+	k := keyFor(rec.TenantID, rec.OrganizationID, rec.Year, rec.Month, rec.Format)
 	copy := *rec
 	r.records[k] = &copy
 	return nil
@@ -57,7 +57,7 @@ func (r *InMemoryInvoiceRepo) Update(ctx context.Context, rec *entities.InvoiceN
 	if rec == nil {
 		return fmt.Errorf("nil record")
 	}
-	k := keyFor(rec.TenantID, rec.OrganizationID, rec.Year, rec.Month)
+	k := keyFor(rec.TenantID, rec.OrganizationID, rec.Year, rec.Month, rec.Format)
 	if _, ok := r.records[k]; !ok {
 		return fmt.Errorf("not found")
 	}

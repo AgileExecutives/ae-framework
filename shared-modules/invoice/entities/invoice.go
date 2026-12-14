@@ -65,8 +65,12 @@ type Invoice struct {
 	ReminderSentAt     *time.Time `json:"reminder_sent_at,omitempty"`
 
 	// Credit note support
-	IsCreditNote          bool  `gorm:"not null;default:false" json:"is_credit_note"`
-	CreditNoteReferenceID *uint `gorm:"index" json:"credit_note_reference_id,omitempty"` // References original invoice if this is a credit note
+	IsCreditNote          bool   `gorm:"not null;default:false" json:"is_credit_note"`
+	CreditNoteReferenceID *uint  `gorm:"index" json:"credit_note_reference_id,omitempty"` // References original invoice if this is a credit note
+	CreditNoteType        string `gorm:"size:50" json:"credit_note_type,omitempty"`
+	CreditNoteCategory    string `gorm:"size:100" json:"credit_note_category,omitempty"`
+	CreditNoteReason      string `gorm:"type:text" json:"credit_note_reason,omitempty"`
+	CreditNoteCreatorID   *uint  `gorm:"index" json:"credit_note_creator_user_id,omitempty"`
 
 	// Additional data
 	Notes        string         `gorm:"type:text" json:"notes,omitempty"`

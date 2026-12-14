@@ -128,7 +128,10 @@ func Connect(config Config, loggers ...core.Logger) (*gorm.DB, error) {
 	}
 	appLogger.With("category", "sql").Info("Connecting to database:", connectionLogString(config, config.DBName))
 	gormLogger := gormLogAdapter{enabled: config.LogSQL, level: config.LogLevel, logger: appLogger}
-	db, err := gorm.Open(postgres.Open(dsn), &gorm.Config{
+	db, err := gorm.Open(postgres.New(postgres.Config{
+		DSN:                  dsn,
+		PreferSimpleProtocol: true,
+	}), &gorm.Config{
 		Logger:                                   gormLogger,
 		DisableForeignKeyConstraintWhenMigrating: true,
 		PrepareStmt:                              false,

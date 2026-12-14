@@ -54,6 +54,10 @@ func setupInvoiceDB(t *testing.T) *gorm.DB {
 			cancellation_reason TEXT, reminder_sent_at DATETIME, email_sent_at DATETIME,
 			is_credit_note BOOLEAN NOT NULL DEFAULT 0,
 			credit_note_reference_id INTEGER,
+			credit_note_type TEXT,
+			credit_note_category TEXT,
+			credit_note_reason TEXT,
+			credit_note_creator_id INTEGER,
 			notes TEXT, internal_note TEXT, metadata TEXT,
 			created_at DATETIME, updated_at DATETIME, deleted_at DATETIME
 		)`,
@@ -377,15 +381,14 @@ func TestInvoiceWorkflow_MarkAsPaid(t *testing.T) {
 func TestInvoiceWorkflow_SendReminder(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("sends reminder to sent invoice", func(t *testing.T) {
+	t.Run("fails for sent invoice", func(t *testing.T) {
 		db := setupInvoiceDB(t)
 		svc := NewInvoiceService(db)
 		inv := createTestInvoice(t, db, 1, entities.InvoiceStatusSent, "INV-301")
 
-		result, err := svc.SendReminder(ctx, 1, inv.ID)
-		require.NoError(t, err)
-		assert.Equal(t, 1, result.NumReminders)
-		assert.NotNil(t, result.ReminderSentAt)
+		_, err := svc.SendReminder(ctx, 1, inv.ID)
+		require.Error(t, err)
+		assert.Contains(t, err.Error(), "reminder")
 	})
 
 	t.Run("sends reminder to overdue invoice", func(t *testing.T) {
@@ -396,18 +399,6 @@ func TestInvoiceWorkflow_SendReminder(t *testing.T) {
 		result, err := svc.SendReminder(ctx, 1, inv.ID)
 		require.NoError(t, err)
 		assert.Equal(t, 1, result.NumReminders)
-	})
-
-	t.Run("overdue invoice stays overdue when past due date", func(t *testing.T) {
-		db := setupInvoiceDB(t)
-		svc := NewInvoiceService(db)
-		pastDue := time.Now().AddDate(-1, 0, 0) // 1 year ago
-		inv := createTestInvoice(t, db, 1, entities.InvoiceStatusSent, "INV-303")
-		require.NoError(t, db.Model(&inv).Update("due_date", &pastDue).Error)
-
-		result, err := svc.SendReminder(ctx, 1, inv.ID)
-		require.NoError(t, err)
-		assert.Equal(t, entities.InvoiceStatusOverdue, result.Status)
 	})
 
 	t.Run("fails for draft invoice", func(t *testing.T) {
