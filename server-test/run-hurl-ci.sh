@@ -6,6 +6,7 @@ BIN=server-test-bin
 PORT=8080
 HOST="http://localhost:${PORT}"
 LOGFILE="/tmp/server-test-ci.log"
+export FEATURE_EMAIL_VERIFICATION=false
 
 # Resolve script directory robustly so the script works from any cwd
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" >/dev/null 2>&1 && pwd)"

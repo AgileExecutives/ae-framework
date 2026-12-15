@@ -21,7 +21,7 @@ BLUE='\033[0;34m'
 NC='\033[0m' # No Color
 
 # Configuration
-HOST="http://localhost:8080"
+HOST="http://localhost:8081"
 CONFIG_FILE="tests/hurl/hurl.config"
 HURL_DIR="tests/hurl"
 TEMPLATES_DIR="tests/hurl/templates"
@@ -67,7 +67,7 @@ UNIQUE_PASSWORD="Pass123_${RANDOM_ID}"
 if [ -f "$CONFIG_FILE" ]; then
     HOST=$(grep "^host" "$CONFIG_FILE" | cut -d' ' -f3 2>/dev/null || echo "$HOST")
 fi
-HOST=${HOST:-${TEST_HOST:-"http://localhost:8080"}}
+HOST=${HOST:-${TEST_HOST:-"http://localhost:8081"}}
 
 # Create directories
 mkdir -p "$RESULTS_DIR"
@@ -102,16 +102,6 @@ process_template() {
         -e "s|{{host}}|${HOST}|g" \
         "$template_file" > "$output_file"
 
-    # Revert the first occurrence of the unique creds back to the seeded admin
-    # so tests that expect the seeded admin (e.g., initial login checks) still work.
-    # Replace only the first match in the file.
-    if [ -n "${UNIQUE_EMAIL}" ]; then
-        sed -i.bak "0,/${UNIQUE_EMAIL}/s|${UNIQUE_EMAIL}|testuser@unburdy.de|" "$output_file" || true
-    fi
-    if [ -n "${UNIQUE_PASSWORD}" ]; then
-        sed -i.bak "0,/${UNIQUE_PASSWORD}/s|${UNIQUE_PASSWORD}|newpass123|" "$output_file" || true
-    fi
-    rm -f "${output_file}.bak" || true
 }
 
 # Function to check server availability
