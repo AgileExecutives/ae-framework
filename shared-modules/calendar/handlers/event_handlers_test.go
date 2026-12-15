@@ -42,3 +42,31 @@ func TestCalendarEventHandlerCreatesDefaultCalendar(t *testing.T) {
 		t.Fatalf("unexpected timezone: %q", calendar.Timezone)
 	}
 }
+
+func TestCalendarEventHandlerIsIdempotent(t *testing.T) {
+	db := testutils.SetupTestDB(t)
+	if err := db.AutoMigrate(&entities.Calendar{}); err != nil {
+		t.Fatalf("migrate calendar: %v", err)
+	}
+
+	handler := NewCalendarEventHandler(services.NewCalendarService(db))
+	event := map[string]interface{}{
+		"user_id":   float64(7),
+		"email":     "user@example.com",
+		"tenant_id": float64(42),
+	}
+	if err := handler.Handle(event); err != nil {
+		t.Fatalf("first handle: %v", err)
+	}
+	if err := handler.Handle(event); err != nil {
+		t.Fatalf("second handle: %v", err)
+	}
+
+	var count int64
+	if err := db.Model(&entities.Calendar{}).Where("tenant_id = ? AND user_id = ?", 42, 7).Count(&count).Error; err != nil {
+		t.Fatalf("count calendars: %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("expected one default calendar, got %d", count)
+	}
+}

@@ -89,8 +89,14 @@ func (s *FreeSlotsService) CalculateFreeSlots(req FreeSlotsRequest, template *en
 			})
 		}
 	} else {
-		err = s.db.Table("calendar_entries").
-			Select("id, calendar_id, tenant_id, start_time, end_time").
+		entryQuery := s.db.Table("calendar_entries").
+			Select("id, calendar_id, tenant_id, start_time, end_time")
+		if s.db.Migrator().HasColumn("calendar_entries", "type") {
+			entryQuery = s.db.Table("calendar_entries").
+				Select("id, calendar_id, tenant_id, start_time, end_time").
+				Where("type NOT IN ?", []string{"public_holiday", "school_holiday"})
+		}
+		err = entryQuery.
 			Where("calendar_id = ? AND tenant_id = ? AND start_time >= ? AND start_time <= ? AND deleted_at IS NULL",
 				req.CalendarID, req.TenantID, req.StartDate, endDateForConflicts).
 			Find(&existingEntries).Error
@@ -104,11 +110,11 @@ func (s *FreeSlotsService) CalculateFreeSlots(req FreeSlotsRequest, template *en
 	allSlots = s.filterHolidaySlots(allSlots, req, template)
 
 	// Filter out slots that conflict with existing entries
-	availableSlots := s.filterConflictingSlots(allSlots, existingEntries, template.BufferTime)
+	availableSlots := s.filterConflictingSlots(allSlots, existingEntries, template)
 
 	// Calculate available recurrences for series bookings
 	if len(template.AllowedIntervals) > 0 && template.MaxSeriesBookings > 0 {
-		availableSlots = s.calculateAvailableRecurrences(availableSlots, existingEntries, template, req.EndDate, loc)
+		availableSlots = s.calculateAvailableRecurrences(availableSlots, existingEntries, template, req, loc)
 	}
 
 	// Generate month data
@@ -271,9 +277,15 @@ func (s *FreeSlotsService) filterHolidaySlots(slots []entities.TimeSlot, req Fre
 			StartTime *time.Time
 			EndTime   *time.Time
 		}
-		err = s.db.Table("calendar_entries").
-			Select("type, start_time, end_time").
-			Where("calendar_id = ? AND tenant_id = ? AND type IN (?, ?) AND deleted_at IS NULL", req.CalendarID, req.TenantID, "public_holiday", "school_holiday").
+		holidayQuery := s.db.Table("calendar_entries").
+			Select("start_time, end_time")
+		if s.db.Migrator().HasColumn("calendar_entries", "type") {
+			holidayQuery = s.db.Table("calendar_entries").
+				Select("type, start_time, end_time").
+				Where("type IN (?, ?)", "public_holiday", "school_holiday")
+		}
+		err = holidayQuery.
+			Where("calendar_id = ? AND tenant_id = ? AND deleted_at IS NULL", req.CalendarID, req.TenantID).
 			Where("start_time <= ? AND (end_time >= ? OR end_time IS NULL)", req.EndDate, req.StartDate).
 			Find(&dbRows).Error
 		if err == nil {
@@ -561,8 +573,9 @@ func (s *FreeSlotsService) isDateBlocked(slotStart time.Time, blockDates []entit
 }
 
 // filterConflictingSlots removes slots that conflict with existing entries
-func (s *FreeSlotsService) filterConflictingSlots(slots []entities.TimeSlot, existingEntries []CalendarEntry, bufferTime int) []entities.TimeSlot {
+func (s *FreeSlotsService) filterConflictingSlots(slots []entities.TimeSlot, existingEntries []CalendarEntry, template *entities.BookingTemplate) []entities.TimeSlot {
 	var available []entities.TimeSlot
+	bufferTime := template.BufferTime
 
 	for _, slot := range slots {
 		slotStart, _ := time.Parse(time.RFC3339, slot.StartTime)
@@ -577,7 +590,6 @@ func (s *FreeSlotsService) filterConflictingSlots(slots []entities.TimeSlot, exi
 			if entry.StartTime == nil || entry.EndTime == nil {
 				continue
 			}
-
 			// Check if there's any overlap
 			if slotStartWithBuffer.Before(*entry.EndTime) && slotEndWithBuffer.After(*entry.StartTime) {
 				isAvailable = false
@@ -656,7 +668,7 @@ func (s *FreeSlotsService) determineInterval(intervals []entities.IntervalType) 
 }
 
 // calculateAvailableRecurrences calculates how many future recurrences are available for each slot
-func (s *FreeSlotsService) calculateAvailableRecurrences(slots []entities.TimeSlot, existingEntries []CalendarEntry, template *entities.BookingTemplate, endDate time.Time, loc *time.Location) []entities.TimeSlot {
+func (s *FreeSlotsService) calculateAvailableRecurrences(slots []entities.TimeSlot, existingEntries []CalendarEntry, template *entities.BookingTemplate, req FreeSlotsRequest, loc *time.Location) []entities.TimeSlot {
 	// For each slot, calculate the number of available recurrences
 	for i := range slots {
 		slot := &slots[i]
@@ -680,7 +692,7 @@ func (s *FreeSlotsService) calculateAvailableRecurrences(slots []entities.TimeSl
 		// This allows users to see the full recurrence potential, not limited by advance_booking_days
 		maxRecurrences := 0
 		for _, intervalType := range template.AllowedIntervals {
-			recurrences := s.countAvailableRecurrences(slotStart, slotEnd, slotDuration, intervalType, template.MaxSeriesBookings, existingEntries, loc, template.BufferTime)
+			recurrences := s.countAvailableRecurrences(slotStart, slotEnd, slotDuration, intervalType, template.MaxSeriesBookings, existingEntries, loc, template.BufferTime, template, req)
 			if recurrences > maxRecurrences {
 				maxRecurrences = recurrences
 			}
@@ -692,14 +704,67 @@ func (s *FreeSlotsService) calculateAvailableRecurrences(slots []entities.TimeSl
 	return slots
 }
 
+func (s *FreeSlotsService) isHolidayBlocked(slotStart, slotEnd time.Time, req FreeSlotsRequest, template *entities.BookingTemplate) bool {
+	var rows []repo.HolidayDateRow
+	var err error
+	if s.repo != nil {
+		rows, err = s.repo.GetHolidayDates(nil, req.CalendarID, req.TenantID, slotStart, slotEnd)
+	} else if s.db != nil {
+		var dbRows []struct {
+			Type      string
+			StartTime *time.Time
+			EndTime   *time.Time
+		}
+		holidayQuery := s.db.Table("calendar_entries").
+			Select("start_time, end_time")
+		if s.db.Migrator().HasColumn("calendar_entries", "type") {
+			holidayQuery = s.db.Table("calendar_entries").
+				Select("type, start_time, end_time").
+				Where("type IN (?, ?)", "public_holiday", "school_holiday")
+		}
+		err = holidayQuery.
+			Where("calendar_id = ? AND tenant_id = ? AND deleted_at IS NULL", req.CalendarID, req.TenantID).
+			Where("start_time <= ? AND (end_time >= ? OR end_time IS NULL)", slotEnd, slotStart).
+			Find(&dbRows).Error
+		for _, row := range dbRows {
+			rows = append(rows, repo.HolidayDateRow{Type: row.Type, StartTime: row.StartTime, EndTime: row.EndTime})
+		}
+	}
+	if err != nil {
+		return false
+	}
+
+	allowSchoolHolidays := template.AllowSchoolHolidays != nil && *template.AllowSchoolHolidays
+	for _, holiday := range rows {
+		if holiday.StartTime == nil {
+			continue
+		}
+		holidayEnd := holiday.EndTime
+		if holidayEnd == nil {
+			holidayEnd = holiday.StartTime
+		}
+		if slotEnd.Before(*holiday.StartTime) || slotStart.After(*holidayEnd) {
+			continue
+		}
+		if holiday.Type == "public_holiday" || (holiday.Type == "school_holiday" && !allowSchoolHolidays) {
+			return true
+		}
+	}
+	return false
+}
+
 // countAvailableRecurrences counts how many recurrences of a specific interval type are available
-func (s *FreeSlotsService) countAvailableRecurrences(slotStart, slotEnd time.Time, duration time.Duration, intervalType entities.IntervalType, maxBookings int, existingEntries []CalendarEntry, loc *time.Location, bufferTime int) int {
+func (s *FreeSlotsService) countAvailableRecurrences(slotStart, slotEnd time.Time, duration time.Duration, intervalType entities.IntervalType, maxBookings int, existingEntries []CalendarEntry, loc *time.Location, bufferTime int, template *entities.BookingTemplate, req FreeSlotsRequest) int {
 	count := 0
 	currentStart := slotStart
 
 	// Check up to maxBookings recurrences (not limited by advance booking window)
 	for count < maxBookings {
 		currentEnd := currentStart.Add(duration)
+
+		if s.isHolidayBlocked(currentStart, currentEnd, req, template) {
+			break
+		}
 
 		// Check if this slot conflicts with any existing entries
 		conflicts := false

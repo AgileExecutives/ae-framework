@@ -31,6 +31,8 @@ func (rp *RouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx core.Module
 		calendar.GET("/week", rp.calendarHandler.GetCalendarWeekView)
 		calendar.GET("/year", rp.calendarHandler.GetCalendarYearView)
 		calendar.POST("/:id/import_holidays", rp.calendarHandler.ImportHolidays)
+		calendar.POST("/:id/ical/preview", rp.calendarHandler.PreviewICAL)
+		calendar.POST("/:id/ical/import", rp.calendarHandler.CommitICAL)
 	}
 
 	// Calendar Entry CRUD endpoints (authenticated)

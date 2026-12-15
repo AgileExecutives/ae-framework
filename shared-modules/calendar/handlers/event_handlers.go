@@ -52,9 +52,13 @@ func (h *CalendarEventHandler) handleUserCreated(event interface{}) error {
 		log.Printf("❌ CalendarEventHandler: Failed to marshal event payload: %v", err)
 		return fmt.Errorf("failed to marshal event payload: %w", err)
 	}
-	if err := json.Unmarshal(payloadBytes, &payload); err != nil {
+	var rawPayload map[string]interface{}
+	if err := json.Unmarshal(payloadBytes, &rawPayload); err != nil {
 		return fmt.Errorf("failed to unmarshal user created payload: %w", err)
 	}
+	payload.UserID = fmt.Sprint(rawPayload["user_id"])
+	payload.Email = fmt.Sprint(rawPayload["email"])
+	payload.TenantID = fmt.Sprint(rawPayload["tenant_id"])
 
 	// Convert string IDs to uint
 	userID, err := strconv.ParseUint(payload.UserID, 10, 32)
@@ -69,6 +73,19 @@ func (h *CalendarEventHandler) handleUserCreated(event interface{}) error {
 
 	log.Printf("📅 Creating default calendar for user %d (email: %s, tenant: %d)",
 		userID, payload.Email, tenantID)
+
+	var existingCount int64
+	if db := h.calendarService.Database(); db != nil {
+		if err := db.Model(&entities.Calendar{}).
+			Where("tenant_id = ? AND user_id = ?", uint(tenantID), uint(userID)).
+			Count(&existingCount).Error; err != nil {
+			return fmt.Errorf("failed to check existing default calendar: %w", err)
+		}
+	}
+	if existingCount > 0 {
+		log.Printf("📅 Default calendar already exists for user %d in tenant %d", userID, tenantID)
+		return nil
+	}
 
 	// Create default calendar request
 	req := entities.CreateCalendarRequest{

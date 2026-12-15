@@ -1128,3 +1128,65 @@ func (h *CalendarHandler) ImportHolidays(c *gin.Context) {
 
 	c.JSON(http.StatusOK, result)
 }
+
+func (h *CalendarHandler) PreviewICAL(c *gin.Context) {
+	idStr := c.Param("id")
+	calendarID, err := strconv.ParseUint(idStr, 10, 32)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, baseAPI.ErrorResponseFunc("Invalid request", "Invalid calendar ID"))
+		return
+	}
+	var req entities.ICALPreviewRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, baseAPI.ErrorResponseFunc("Invalid request", err.Error()))
+		return
+	}
+	req.CalendarID = uint(calendarID)
+	tenantID, err := baseAPI.GetTenantID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, baseAPI.ErrorResponseFunc("Unauthorized", err.Error()))
+		return
+	}
+	userID, err := baseAPI.GetUserID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, baseAPI.ErrorResponseFunc("Unauthorized", err.Error()))
+		return
+	}
+	result, err := h.service.PreviewICALImport(uint(calendarID), req, tenantID, userID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, baseAPI.ErrorResponseFunc("iCal preview failed", err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}
+
+func (h *CalendarHandler) CommitICAL(c *gin.Context) {
+	idStr := c.Param("id")
+	calendarID, err := strconv.ParseUint(idStr, 10, 32)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, baseAPI.ErrorResponseFunc("Invalid request", "Invalid calendar ID"))
+		return
+	}
+	var req entities.ICALCommitRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, baseAPI.ErrorResponseFunc("Invalid request", err.Error()))
+		return
+	}
+	req.CalendarID = uint(calendarID)
+	tenantID, err := baseAPI.GetTenantID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, baseAPI.ErrorResponseFunc("Unauthorized", err.Error()))
+		return
+	}
+	userID, err := baseAPI.GetUserID(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, baseAPI.ErrorResponseFunc("Unauthorized", err.Error()))
+		return
+	}
+	result, err := h.service.CommitICALImport(uint(calendarID), req, tenantID, userID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, baseAPI.ErrorResponseFunc("iCal import failed", err.Error()))
+		return
+	}
+	c.JSON(http.StatusOK, result)
+}

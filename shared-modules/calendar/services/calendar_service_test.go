@@ -1006,3 +1006,59 @@ func TestCalendarService_DeleteCalendarSeries_FromDate(t *testing.T) {
 		require.NoError(t, err)
 	})
 }
+
+func TestCalendarService_CommitICALImport(t *testing.T) {
+	db := setupCalendarDB(t)
+	svc := NewCalendarService(db)
+	cal, err := svc.CreateCalendar(newTestCalendarReq("iCal Calendar"), 1, 1)
+	require.NoError(t, err)
+
+	start := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
+	end := time.Date(2026, 5, 2, 0, 0, 0, 0, time.UTC)
+	req := entities.ICALCommitRequest{
+		CalendarID: cal.ID,
+		URL:        "https://example.org/holidays.ics",
+		Category:   entities.ICALPublicHoliday,
+		Entries: []entities.ICALEntry{{
+			UID: "holiday-1", Title: "Tag der Arbeit",
+			StartTime: start, EndTime: end, IsAllDay: true,
+		}},
+	}
+
+	result, err := svc.CommitICALImport(cal.ID, req, 1, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 1, result.Created)
+	assert.Equal(t, 0, result.Skipped)
+
+	result, err = svc.CommitICALImport(cal.ID, req, 1, 1)
+	require.NoError(t, err)
+	assert.Equal(t, 0, result.Created)
+	assert.Equal(t, 1, result.Skipped)
+
+	var entries []entities.CalendarEntry
+	require.NoError(t, db.Where("calendar_id = ?", cal.ID).Find(&entries).Error)
+	require.Len(t, entries, 1)
+	assert.Equal(t, "public_holiday", entries[0].Type)
+	assert.Equal(t, "holiday-1", entries[0].ExternalUID)
+}
+
+func TestCalendarService_PreviewICALFile(t *testing.T) {
+	db := setupCalendarDB(t)
+	svc := NewCalendarService(db)
+	cal, err := svc.CreateCalendar(newTestCalendarReq("iCal Upload Calendar"), 1, 1)
+	require.NoError(t, err)
+
+	content := "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:upload-1\r\nDTSTART;VALUE=DATE:20260720\r\nDTEND;VALUE=DATE:20260731\r\nSUMMARY:Sommerferien\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n"
+	response, err := svc.PreviewICALImport(cal.ID, entities.ICALPreviewRequest{
+		CalendarID: cal.ID,
+		Content:    content,
+		FileName:   "ferien.ics",
+		Category:   entities.ICALSchoolHoliday,
+	}, 1, 1)
+	require.NoError(t, err)
+	require.Len(t, response.Entries, 1)
+	assert.Equal(t, "Sommerferien", response.Entries[0].Title)
+	assert.Equal(t, "upload:ferien.ics", response.Source)
+	assert.Equal(t, 1, response.Valid)
+	assert.Equal(t, 0, response.Invalid)
+}

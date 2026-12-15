@@ -96,6 +96,55 @@ func TestFilterHolidaySlots_PublicAndSchoolHolidays(t *testing.T) {
 	require.Len(t, filtered, 2)
 }
 
+func TestCountAvailableRecurrences_SchoolHolidayPermission(t *testing.T) {
+	bookingRepo := repo.NewInMemoryBookingRepo()
+	service := NewFreeSlotsServiceWithRepo(bookingRepo)
+	start := time.Date(2026, 12, 21, 9, 0, 0, 0, time.UTC)
+	end := start.Add(time.Hour)
+	schoolHolidayStart := time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+	schoolHolidayEnd := time.Date(2026, 12, 28, 23, 59, 59, 0, time.UTC)
+	publicHolidayStart := time.Date(2027, 1, 4, 0, 0, 0, 0, time.UTC)
+	publicHolidayEnd := time.Date(2027, 1, 4, 23, 59, 59, 0, time.UTC)
+
+	allowSchool := true
+	template := &entities.BookingTemplate{
+		MaxSeriesBookings:   10,
+		AllowSchoolHolidays: &allowSchool,
+	}
+	bookingRepo.SetHoliday(1, 1, "school_holiday", &schoolHolidayStart, &schoolHolidayEnd)
+	bookingRepo.SetHoliday(1, 1, "public_holiday", &publicHolidayStart, &publicHolidayEnd)
+	req := FreeSlotsRequest{CalendarID: 1, TenantID: 1}
+
+	count := service.countAvailableRecurrences(
+		start,
+		end,
+		time.Hour,
+		entities.IntervalWeekly,
+		template.MaxSeriesBookings,
+		nil,
+		time.UTC,
+		template.BufferTime,
+		template,
+		req,
+	)
+	assert.Equal(t, 2, count)
+
+	allowSchool = false
+	count = service.countAvailableRecurrences(
+		start,
+		end,
+		time.Hour,
+		entities.IntervalWeekly,
+		template.MaxSeriesBookings,
+		nil,
+		time.UTC,
+		template.BufferTime,
+		template,
+		req,
+	)
+	assert.Equal(t, 1, count)
+}
+
 func TestGetWeeklyAvailabilityWithFallback_EmptyTemplateUsesCalendar(t *testing.T) {
 	db := setupFreeSlotsTestDB(t)
 	service := newTestFreeSlotsService(db)

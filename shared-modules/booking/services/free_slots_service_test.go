@@ -258,7 +258,8 @@ func TestFilterConflictingSlots_RemovesConflicts(t *testing.T) {
 	}
 
 	bufferTime := 10
-	result := service.filterConflictingSlots(slots, existingEntries, bufferTime)
+	template := &entities.BookingTemplate{BufferTime: bufferTime}
+	result := service.filterConflictingSlots(slots, existingEntries, template)
 
 	// Should have only 2 slots (slot-1 and slot-3), slot-2 should be filtered out
 	assert.Equal(t, 2, len(result), "Should filter out conflicting slot")
@@ -296,11 +297,13 @@ func TestFilterConflictingSlots_BufferTime(t *testing.T) {
 	}
 
 	// With 10 minute buffer, slot should be filtered (09:30 + 10min buffer = 09:40, overlaps with 09:35 entry)
-	result := service.filterConflictingSlots(slots, existingEntries, 10)
+	template10 := &entities.BookingTemplate{BufferTime: 10}
+	result := service.filterConflictingSlots(slots, existingEntries, template10)
 	assert.Equal(t, 0, len(result), "Slot should be filtered due to buffer time")
 
 	// With 4 minute buffer, slot should remain (09:30 + 4min buffer = 09:34, no overlap with 09:35 entry)
-	result = service.filterConflictingSlots(slots, existingEntries, 4)
+	template4 := &entities.BookingTemplate{BufferTime: 4}
+	result = service.filterConflictingSlots(slots, existingEntries, template4)
 	assert.Equal(t, 1, len(result), "Slot should remain with smaller buffer")
 }
 

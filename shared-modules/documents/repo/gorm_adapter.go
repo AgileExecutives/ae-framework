@@ -15,6 +15,18 @@ func (r *GormDocumentRepo) Create(ctx context.Context, doc *entities.Document) e
 	return r.db.Create(doc).Error
 }
 
+func (r *GormDocumentRepo) Update(ctx context.Context, doc *entities.Document) error {
+	return r.db.WithContext(ctx).Save(doc).Error
+}
+
+func (r *GormDocumentRepo) GetByStorageKey(ctx context.Context, tenantID uint, storageKey string) (*entities.Document, error) {
+	var d entities.Document
+	if err := r.db.WithContext(ctx).Where("tenant_id = ? AND storage_key = ?", tenantID, storageKey).First(&d).Error; err != nil {
+		return nil, err
+	}
+	return &d, nil
+}
+
 func (r *GormDocumentRepo) GetByID(ctx context.Context, tenantID, documentID uint) (*entities.Document, error) {
 	var d entities.Document
 	if err := r.db.Where("id = ? AND tenant_id = ?", documentID, tenantID).First(&d).Error; err != nil {

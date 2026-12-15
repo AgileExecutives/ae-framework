@@ -51,10 +51,8 @@ func TestCalculateAvailableRecurrences_StopsOnFirstConflict(t *testing.T) {
 		Find(&existingEntries).Error
 	require.NoError(t, err)
 
-	endDate := baseDate.AddDate(0, 2, 0) // 2 months out
-
 	// Calculate recurrences
-	result := service.calculateAvailableRecurrences(slots, existingEntries, template, endDate, time.UTC)
+	result := service.calculateAvailableRecurrences(slots, existingEntries, template, FreeSlotsRequest{CalendarID: 1, TenantID: 1}, time.UTC)
 
 	// Should stop at first conflict - weeks 1 and 2 are available, week 3 conflicts
 	// Expected: 2 (current week + 1 week ahead, then stops at week 3 conflict)
@@ -85,10 +83,9 @@ func TestCalculateAvailableRecurrences_AllSlotsAvailable(t *testing.T) {
 	}
 
 	var existingEntries []CalendarEntry
-	endDate := baseDate.AddDate(0, 2, 0) // 2 months out
 
 	// Calculate recurrences
-	result := service.calculateAvailableRecurrences(slots, existingEntries, template, endDate, time.UTC)
+	result := service.calculateAvailableRecurrences(slots, existingEntries, template, FreeSlotsRequest{CalendarID: 1, TenantID: 1}, time.UTC)
 
 	// All 5 weeks should be available
 	assert.Equal(t, 5, result[0].AvailableRecurrences,
@@ -133,9 +130,7 @@ func TestCalculateAvailableRecurrences_ImmediateConflict(t *testing.T) {
 		Find(&existingEntries).Error
 	require.NoError(t, err)
 
-	endDate := baseDate.AddDate(0, 2, 0)
-
-	result := service.calculateAvailableRecurrences(slots, existingEntries, template, endDate, time.UTC)
+	result := service.calculateAvailableRecurrences(slots, existingEntries, template, FreeSlotsRequest{CalendarID: 1, TenantID: 1}, time.UTC)
 
 	// Only the first week is available, second week conflicts
 	assert.Equal(t, 1, result[0].AvailableRecurrences,
@@ -180,9 +175,7 @@ func TestCalculateAvailableRecurrences_MonthlyInterval(t *testing.T) {
 		Find(&existingEntries).Error
 	require.NoError(t, err)
 
-	endDate := baseDate.AddDate(0, 6, 0) // 6 months out
-
-	result := service.calculateAvailableRecurrences(slots, existingEntries, template, endDate, time.UTC)
+	result := service.calculateAvailableRecurrences(slots, existingEntries, template, FreeSlotsRequest{CalendarID: 1, TenantID: 1}, time.UTC)
 
 	// Months 1 and 2 available, month 3 conflicts
 	assert.Equal(t, 2, result[0].AvailableRecurrences,
@@ -201,7 +194,7 @@ func TestFreeSlotsResponse_IncludesAvailableRecurrences(t *testing.T) {
 	template.AdvanceBookingDays = 1000
 
 	startDate := getNextWeekday(time.Monday, 7)
-	endDate := startDate.Add(23*time.Hour + 59*time.Minute + 59*time.Second)
+	endDate := startDate.AddDate(0, 1, 0)
 
 	req := FreeSlotsRequest{
 		TemplateID: 1,
@@ -235,7 +228,7 @@ func TestFreeSlotsResponse_DifferentSlotsHaveDifferentRecurrences(t *testing.T) 
 	template.AdvanceBookingDays = 1000
 
 	startDate := getNextWeekday(time.Monday, 7)
-	endDate := startDate.AddDate(0, 2, 0) // 2 months out to allow for weekly recurrences
+	endDate := startDate.AddDate(0, 1, 0)
 
 	// Create a conflict at 10:00 in week 2 (will affect one slot's recurrence count)
 	conflictTime := startDate.AddDate(0, 0, 7).Add(10 * time.Hour)

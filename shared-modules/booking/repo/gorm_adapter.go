@@ -120,6 +120,9 @@ func (r *GormBookingRepo) GetHolidayDates(ctx context.Context, calendarID, tenan
 func (r *GormBookingRepo) GetCalendarEntries(ctx context.Context, calendarID, tenantID uint, start, end time.Time) ([]CalendarEntryRow, error) {
 	var rows []CalendarEntryRow
 	query := r.db.Table("calendar_entries").Select("id, calendar_id, tenant_id, start_time, end_time, series_id, position_in_series").Where("calendar_id = ? AND tenant_id = ? AND start_time >= ? AND start_time <= ? AND deleted_at IS NULL", calendarID, tenantID, start, end)
+	if r.db.Migrator().HasColumn("calendar_entries", "type") {
+		query = query.Where("type NOT IN ?", []string{"public_holiday", "school_holiday"})
+	}
 	if err := query.Find(&rows).Error; err != nil {
 		return nil, err
 	}

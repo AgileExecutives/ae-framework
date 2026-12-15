@@ -27,6 +27,27 @@ func (r *InMemoryDocumentRepo) Create(ctx context.Context, doc *entities.Documen
 	return nil
 }
 
+func (r *InMemoryDocumentRepo) Update(ctx context.Context, doc *entities.Document) error {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if _, ok := r.docs[doc.ID]; !ok {
+		return errors.New("not found")
+	}
+	r.docs[doc.ID] = doc
+	return nil
+}
+
+func (r *InMemoryDocumentRepo) GetByStorageKey(ctx context.Context, tenantID uint, storageKey string) (*entities.Document, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, doc := range r.docs {
+		if doc.TenantID == tenantID && doc.StorageKey == storageKey {
+			return doc, nil
+		}
+	}
+	return nil, errors.New("not found")
+}
+
 func (r *InMemoryDocumentRepo) GetByID(ctx context.Context, tenantID, documentID uint) (*entities.Document, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

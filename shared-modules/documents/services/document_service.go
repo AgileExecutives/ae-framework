@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/AgileExecutives/ae-framework/shared-modules/documents/entities"
@@ -47,6 +48,85 @@ func (s *DocumentService) StoreDocument(ctx context.Context, tenantID, userID ui
 	bucketName := tenantBucketName(tenantID)
 	storageKey := req.Path
 
+	tenantScopedKey := storageKey
+	if storageKey != "" &&
+		strings.HasPrefix(storageKey, "templates/") &&
+		!strings.HasPrefix(storageKey, fmt.Sprintf("tenants/%d/", tenantID)) &&
+		!strings.HasPrefix(storageKey, "tenants/") &&
+		!strings.HasPrefix(storageKey, "tenant-") {
+		tenantScopedKey = fmt.Sprintf("tenants/%d/%s", tenantID, strings.TrimPrefix(storageKey, "/"))
+	}
+
+	var metadata datatypes.JSON
+	if req.Metadata != nil {
+		metadataBytes, _ := datatypes.NewJSONType(req.Metadata).MarshalJSON()
+		metadata = metadataBytes
+	}
+
+	var tags datatypes.JSON
+	if req.Tags != nil {
+		tagsBytes, _ := datatypes.NewJSONType(req.Tags).MarshalJSON()
+		tags = tagsBytes
+	}
+
+	var existingDocument *entities.Document
+	lookupKeys := []string{storageKey}
+	if tenantScopedKey != storageKey {
+		lookupKeys = append(lookupKeys, tenantScopedKey)
+	}
+	for _, lookupKey := range lookupKeys {
+		if s.db != nil {
+			var existing entities.Document
+			if err := s.db.WithContext(ctx).Where("tenant_id = ? AND storage_key = ?", tenantID, lookupKey).First(&existing).Error; err == nil {
+				existingDocument = &existing
+				break
+			}
+		}
+		if s.repo != nil {
+			if existing, err := s.repo.GetByStorageKey(ctx, tenantID, lookupKey); err == nil {
+				existingDocument = existing
+				break
+			}
+		}
+	}
+
+	if existingDocument != nil {
+		existingDocument.OrganizationID = req.OrganizationID
+		existingDocument.UserID = userID
+		existingDocument.DocumentType = req.DocumentType
+		existingDocument.ReferenceType = req.ReferenceType
+		existingDocument.ReferenceID = req.ReferenceID
+		existingDocument.FileName = req.FileName
+		existingDocument.FileSizeBytes = int64(len(req.Content))
+		existingDocument.ContentType = req.ContentType
+		existingDocument.Checksum = checksum
+		existingDocument.Metadata = metadata
+		existingDocument.Tags = tags
+		storageKey = existingDocument.StorageKey
+		if _, err := s.storage.Store(ctx, storage.StoreRequest{
+			Bucket:      bucketName,
+			Key:         storageKey,
+			Data:        req.Content,
+			ContentType: req.ContentType,
+			Metadata:    req.Metadata,
+			ACL:         "private",
+		}); err != nil {
+			return nil, fmt.Errorf("failed to upload document: %w", err)
+		}
+		if s.repo != nil {
+			if err := s.repo.Update(ctx, existingDocument); err != nil {
+				return nil, fmt.Errorf("failed to update document record: %w", err)
+			}
+		} else if s.db != nil {
+			if err := s.db.WithContext(ctx).Save(existingDocument).Error; err != nil {
+				return nil, fmt.Errorf("failed to update document record: %w", err)
+			}
+		}
+		return existingDocument, nil
+	}
+
+	storageKey = tenantScopedKey
+
 	// Upload to storage
 	_, err := s.storage.Store(ctx, storage.StoreRequest{
 		Bucket:      bucketName,
@@ -58,19 +138,6 @@ func (s *DocumentService) StoreDocument(ctx context.Context, tenantID, userID ui
 	})
 	if err != nil {
 		return nil, fmt.Errorf("failed to upload document: %w", err)
-	}
-
-	// Prepare metadata
-	var metadata datatypes.JSON
-	if req.Metadata != nil {
-		metadataBytes, _ := datatypes.NewJSONType(req.Metadata).MarshalJSON()
-		metadata = metadataBytes
-	}
-
-	var tags datatypes.JSON
-	if req.Tags != nil {
-		tagsBytes, _ := datatypes.NewJSONType(req.Tags).MarshalJSON()
-		tags = tagsBytes
 	}
 
 	// Create document record

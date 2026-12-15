@@ -2,8 +2,10 @@ package services
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/core"
@@ -11,6 +13,7 @@ import (
 	"gorm.io/gorm"
 
 	"github.com/AgileExecutives/ae-framework/shared-modules/calendar/entities"
+	icalpkg "github.com/AgileExecutives/ae-framework/shared-modules/calendar/ical"
 	repo "github.com/AgileExecutives/ae-framework/shared-modules/calendar/repo"
 )
 
@@ -18,6 +21,12 @@ type CalendarService struct {
 	db       *gorm.DB
 	eventBus core.EventBus
 	repo     repo.CalendarRepo
+}
+
+// Database exposes the GORM database for tenant lifecycle helpers that need
+// to perform an idempotency check before creating calendar data.
+func (s *CalendarService) Database() *gorm.DB {
+	return s.db
 }
 
 // NewCalendarService creates a new calendar service
@@ -241,20 +250,22 @@ func (s *CalendarService) CreateCalendarEntry(req entities.CreateCalendarEntryRe
 	}
 
 	entry := entities.CalendarEntry{
-		TenantID:     tenantID,
-		UserID:       userID,
-		CalendarID:   req.CalendarID,
-		SeriesID:     req.SeriesID,
-		Title:        req.Title,
-		IsException:  req.IsException,
-		Participants: req.Participants,
-		StartTime:    req.StartTime,
-		EndTime:      req.EndTime,
-		Type:         req.Type,
-		Description:  req.Description,
-		Location:     req.Location,
-		Timezone:     req.Timezone,
-		IsAllDay:     req.IsAllDay,
+		TenantID:             tenantID,
+		UserID:               userID,
+		CalendarID:           req.CalendarID,
+		SeriesID:             req.SeriesID,
+		ExternalUID:          req.ExternalUID,
+		ExternalCalendarUUID: req.ExternalCalendarUUID,
+		Title:                req.Title,
+		IsException:          req.IsException,
+		Participants:         req.Participants,
+		StartTime:            req.StartTime,
+		EndTime:              req.EndTime,
+		Type:                 req.Type,
+		Description:          req.Description,
+		Location:             req.Location,
+		Timezone:             req.Timezone,
+		IsAllDay:             req.IsAllDay,
 	}
 
 	if s.repo != nil {
@@ -345,6 +356,12 @@ func (s *CalendarService) UpdateCalendarEntry(id, tenantID, userID uint, req ent
 	}
 	if req.PositionInSeries != nil {
 		entry.PositionInSeries = req.PositionInSeries
+	}
+	if req.ExternalUID != nil {
+		entry.ExternalUID = *req.ExternalUID
+	}
+	if req.ExternalCalendarUUID != nil {
+		entry.ExternalCalendarUUID = *req.ExternalCalendarUUID
 	}
 	if req.Participants != nil {
 		entry.Participants = req.Participants
@@ -1167,4 +1184,159 @@ func (s *CalendarService) importPublicHolidays(calendarID, tenantID, userID uint
 	}
 
 	return imported, nil
+}
+
+func validateICALCategory(category entities.ICALImportCategory) error {
+	if category != entities.ICALPublicHoliday && category != entities.ICALSchoolHoliday {
+		return fmt.Errorf("category must be public_holiday or school_holiday")
+	}
+	return nil
+}
+
+func (s *CalendarService) PreviewICALImport(calendarID uint, req entities.ICALPreviewRequest, tenantID, userID uint) (*entities.ICALPreviewResponse, error) {
+	if err := validateICALCategory(req.Category); err != nil {
+		return nil, err
+	}
+	if req.URL == "" && req.Content == "" {
+		return nil, fmt.Errorf("either an HTTPS URL or iCal file content is required")
+	}
+	var calendar entities.Calendar
+	if err := s.db.Where("id = ? AND tenant_id = ? AND user_id = ?", calendarID, tenantID, userID).First(&calendar).Error; err != nil {
+		return nil, fmt.Errorf("calendar not found")
+	}
+	var data []byte
+	var source string
+	if req.Content != "" {
+		data = []byte(req.Content)
+		if len(data) > 5*1024*1024 {
+			return nil, fmt.Errorf("iCal file exceeds 5 MB")
+		}
+		sourceName := req.FileName
+		if sourceName == "" {
+			sourceName = "upload.ics"
+		}
+		source = "upload:" + sourceName
+	} else {
+		var err error
+		data, err = icalpkg.FetchHTTPS(context.Background(), req.URL)
+		if err != nil {
+			return nil, err
+		}
+		source = req.URL
+	}
+	if !strings.Contains(strings.ToUpper(string(data)), "BEGIN:VCALENDAR") {
+		return nil, fmt.Errorf("invalid iCal format: missing VCALENDAR")
+	}
+	parsed, parseErrors := icalpkg.Parse(data)
+	entries := icalpkg.ToEntities(parsed)
+	if len(entries) == 0 {
+		return nil, fmt.Errorf("iCal contains no valid VEVENT entries")
+	}
+	response := &entities.ICALPreviewResponse{
+		Category: req.Category,
+		Source:   source,
+		Entries:  entries,
+		Total:    len(entries) + len(parseErrors),
+		Valid:    len(entries),
+		Invalid:  len(parseErrors),
+		Errors:   parseErrors,
+	}
+	if source == "" {
+		return nil, fmt.Errorf("iCal source is required")
+	}
+	sourceUUID := icalSourceUUID(source, req.Category)
+	for _, entry := range entries {
+		var count int64
+		s.db.Model(&entities.CalendarEntry{}).
+			Where("calendar_id = ? AND tenant_id = ? AND type = ? AND external_uid = ? AND external_calendar_uuid = ?",
+				calendarID, tenantID, req.Category, entry.UID, sourceUUID).Count(&count)
+		if count > 0 {
+			response.Duplicates++
+		}
+		if response.StartTime == nil || entry.StartTime.Before(*response.StartTime) {
+			start := entry.StartTime
+			response.StartTime = &start
+		}
+		if response.EndTime == nil || entry.EndTime.After(*response.EndTime) {
+			end := entry.EndTime
+			response.EndTime = &end
+		}
+	}
+	return response, nil
+}
+
+func (s *CalendarService) CommitICALImport(calendarID uint, req entities.ICALCommitRequest, tenantID, userID uint) (*entities.ICALImportResult, error) {
+	if err := validateICALCategory(req.Category); err != nil {
+		return nil, err
+	}
+	if len(req.Entries) == 0 {
+		return nil, fmt.Errorf("no valid iCal entries to import")
+	}
+	var calendar entities.Calendar
+	if err := s.db.Where("id = ? AND tenant_id = ? AND user_id = ?", calendarID, tenantID, userID).First(&calendar).Error; err != nil {
+		return nil, fmt.Errorf("calendar not found")
+	}
+	source := req.Source
+	if source == "" {
+		source = req.URL
+	}
+	if source == "" {
+		return nil, fmt.Errorf("iCal source is required")
+	}
+	sourceUUID := icalSourceUUID(source, req.Category)
+	result := &entities.ICALImportResult{Category: req.Category, Errors: []string{}}
+
+	err := s.db.Transaction(func(tx *gorm.DB) error {
+		for _, entry := range req.Entries {
+			if entry.UID == "" || entry.Title == "" || entry.StartTime.IsZero() || entry.EndTime.Before(entry.StartTime) {
+				result.Failed++
+				result.Errors = append(result.Errors, fmt.Sprintf("invalid iCal entry: %s", entry.UID))
+				continue
+			}
+			var count int64
+			if err := tx.Model(&entities.CalendarEntry{}).
+				Where("calendar_id = ? AND tenant_id = ? AND type = ? AND external_uid = ? AND external_calendar_uuid = ?",
+					calendarID, tenantID, req.Category, entry.UID, sourceUUID).Count(&count).Error; err != nil {
+				return err
+			}
+			if count > 0 {
+				result.Skipped++
+				continue
+			}
+			start := entry.StartTime
+			end := entry.EndTime
+			if entry.IsAllDay {
+				start = time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, time.UTC)
+				end = time.Date(end.Year(), end.Month(), end.Day(), 0, 0, 0, 0, time.UTC)
+			}
+			model := entities.CalendarEntry{
+				TenantID: tenantID, UserID: userID, CalendarID: calendarID,
+				Title: entry.Title, StartTime: &start, EndTime: &end,
+				Type: string(req.Category), Description: "Imported from iCal",
+				Location: entry.Location, Timezone: entry.TimeZone,
+				IsAllDay: entry.IsAllDay, ExternalUID: entry.UID,
+				ExternalCalendarUUID: sourceUUID,
+			}
+			if model.Timezone == "" {
+				model.Timezone = "Europe/Berlin"
+			}
+			if err := tx.Create(&model).Error; err != nil {
+				return err
+			}
+			result.Created++
+		}
+		if result.Failed > 0 {
+			return fmt.Errorf("commit contains invalid entries")
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return result, nil
+}
+
+func icalSourceUUID(rawURL string, category entities.ICALImportCategory) string {
+	sum := sha256.Sum256([]byte(rawURL + "|" + string(category)))
+	return fmt.Sprintf("%x", sum[:16])
 }

@@ -29,25 +29,27 @@ type Calendar struct {
 
 // CalendarEntry represents a calendar entry entity
 type CalendarEntry struct {
-	ID               uint            `gorm:"primarykey" json:"id"`
-	TenantID         uint            `gorm:"not null;index" json:"tenant_id"`
-	UserID           uint            `gorm:"not null;index" json:"user_id"`
-	CalendarID       uint            `gorm:"not null;index" json:"calendar_id"`
-	SeriesID         *uint           `gorm:"index" json:"series_id,omitempty"`
-	PositionInSeries *int            `gorm:"index" json:"position_in_series,omitempty"`
-	Title            string          `gorm:"size:255;not null" json:"title" binding:"required" example:"Meeting"`
-	IsException      bool            `gorm:"default:false" json:"is_exception" example:"false"`
-	Participants     json.RawMessage `gorm:"type:json" json:"participants,omitempty" example:"[]" swaggertype:"object"`
-	StartTime        *time.Time      `gorm:"column:start_time" json:"start_time,omitempty" example:"2025-11-04T09:00:00Z"`
-	EndTime          *time.Time      `gorm:"column:end_time" json:"end_time,omitempty" example:"2025-11-04T10:00:00Z"`
-	Type             string          `gorm:"size:50" json:"type,omitempty" example:"meeting"`
-	Description      string          `gorm:"type:text" json:"description,omitempty" example:"Team meeting"`
-	Location         string          `gorm:"size:255" json:"location,omitempty" example:"Conference Room A"`
-	Timezone         string          `gorm:"size:100;default:'UTC'" json:"timezone,omitempty" example:"Europe/Berlin"`
-	IsAllDay         bool            `gorm:"default:false" json:"is_all_day" example:"false"`
-	CreatedAt        time.Time       `json:"created_at"`
-	UpdatedAt        time.Time       `json:"updated_at"`
-	DeletedAt        gorm.DeletedAt  `gorm:"index" json:"-"`
+	ID                   uint            `gorm:"primarykey" json:"id"`
+	TenantID             uint            `gorm:"not null;index" json:"tenant_id"`
+	UserID               uint            `gorm:"not null;index" json:"user_id"`
+	CalendarID           uint            `gorm:"not null;index" json:"calendar_id"`
+	SeriesID             *uint           `gorm:"index" json:"series_id,omitempty"`
+	PositionInSeries     *int            `gorm:"index" json:"position_in_series,omitempty"`
+	ExternalUID          string          `gorm:"size:255;index" json:"external_uid,omitempty"`
+	ExternalCalendarUUID string          `gorm:"size:255;index" json:"external_calendar_uuid,omitempty"`
+	Title                string          `gorm:"size:255;not null" json:"title" binding:"required" example:"Meeting"`
+	IsException          bool            `gorm:"default:false" json:"is_exception" example:"false"`
+	Participants         json.RawMessage `gorm:"type:json" json:"participants,omitempty" example:"[]" swaggertype:"object"`
+	StartTime            *time.Time      `gorm:"column:start_time" json:"start_time,omitempty" example:"2025-11-04T09:00:00Z"`
+	EndTime              *time.Time      `gorm:"column:end_time" json:"end_time,omitempty" example:"2025-11-04T10:00:00Z"`
+	Type                 string          `gorm:"size:50" json:"type,omitempty" example:"meeting"`
+	Description          string          `gorm:"type:text" json:"description,omitempty" example:"Team meeting"`
+	Location             string          `gorm:"size:255" json:"location,omitempty" example:"Conference Room A"`
+	Timezone             string          `gorm:"size:100;default:'UTC'" json:"timezone,omitempty" example:"Europe/Berlin"`
+	IsAllDay             bool            `gorm:"default:false" json:"is_all_day" example:"false"`
+	CreatedAt            time.Time       `json:"created_at"`
+	UpdatedAt            time.Time       `json:"updated_at"`
+	DeletedAt            gorm.DeletedAt  `gorm:"index" json:"-"`
 
 	// Relationships
 	Calendar *Calendar       `gorm:"foreignKey:CalendarID" json:"calendar,omitempty"`
@@ -121,33 +123,37 @@ type UpdateCalendarRequest struct {
 
 // CreateCalendarEntryRequest represents the request payload for creating a calendar entry
 type CreateCalendarEntryRequest struct {
-	CalendarID   uint            `json:"calendar_id" binding:"required" example:"1"`
-	SeriesID     *uint           `json:"series_id,omitempty" example:"1"`
-	Title        string          `json:"title" binding:"required" example:"Meeting"`
-	IsException  bool            `json:"is_exception,omitempty" example:"false"`
-	Participants json.RawMessage `json:"participants,omitempty" swaggertype:"object"`
-	StartTime    *time.Time      `json:"start_time,omitempty" example:"2025-11-04T09:00:00Z"`
-	EndTime      *time.Time      `json:"end_time,omitempty" example:"2025-11-04T10:00:00Z"`
-	Type         string          `json:"type,omitempty" example:"meeting"`
-	Description  string          `json:"description,omitempty" example:"Team meeting"`
-	Location     string          `json:"location,omitempty" example:"Conference Room A"`
-	Timezone     string          `json:"timezone,omitempty" example:"Europe/Berlin"`
-	IsAllDay     bool            `json:"is_all_day,omitempty" example:"false"`
+	CalendarID           uint            `json:"calendar_id" binding:"required" example:"1"`
+	SeriesID             *uint           `json:"series_id,omitempty" example:"1"`
+	Title                string          `json:"title" binding:"required" example:"Meeting"`
+	IsException          bool            `json:"is_exception,omitempty" example:"false"`
+	ExternalUID          string          `json:"external_uid,omitempty"`
+	ExternalCalendarUUID string          `json:"external_calendar_uuid,omitempty"`
+	Participants         json.RawMessage `json:"participants,omitempty" swaggertype:"object"`
+	StartTime            *time.Time      `json:"start_time,omitempty" example:"2025-11-04T09:00:00Z"`
+	EndTime              *time.Time      `json:"end_time,omitempty" example:"2025-11-04T10:00:00Z"`
+	Type                 string          `json:"type,omitempty" example:"meeting"`
+	Description          string          `json:"description,omitempty" example:"Team meeting"`
+	Location             string          `json:"location,omitempty" example:"Conference Room A"`
+	Timezone             string          `json:"timezone,omitempty" example:"Europe/Berlin"`
+	IsAllDay             bool            `json:"is_all_day,omitempty" example:"false"`
 }
 
 // UpdateCalendarEntryRequest represents the request payload for updating a calendar entry
 type UpdateCalendarEntryRequest struct {
-	Title            *string         `json:"title,omitempty" example:"Updated Meeting"`
-	IsException      *bool           `json:"is_exception,omitempty" example:"false"`
-	PositionInSeries *int            `json:"position_in_series,omitempty" example:"1"`
-	Participants     json.RawMessage `json:"participants,omitempty" swaggertype:"object"`
-	StartTime        *time.Time      `json:"start_time,omitempty" example:"2025-11-04T09:00:00Z"`
-	EndTime          *time.Time      `json:"end_time,omitempty" example:"2025-11-04T10:00:00Z"`
-	Type             *string         `json:"type,omitempty" example:"meeting"`
-	Description      *string         `json:"description,omitempty" example:"Updated team meeting"`
-	Location         *string         `json:"location,omitempty" example:"Conference Room A"`
-	Timezone         *string         `json:"timezone,omitempty" example:"Europe/Berlin"`
-	IsAllDay         *bool           `json:"is_all_day,omitempty" example:"false"`
+	Title                *string         `json:"title,omitempty" example:"Updated Meeting"`
+	IsException          *bool           `json:"is_exception,omitempty" example:"false"`
+	PositionInSeries     *int            `json:"position_in_series,omitempty" example:"1"`
+	ExternalUID          *string         `json:"external_uid,omitempty"`
+	ExternalCalendarUUID *string         `json:"external_calendar_uuid,omitempty"`
+	Participants         json.RawMessage `json:"participants,omitempty" swaggertype:"object"`
+	StartTime            *time.Time      `json:"start_time,omitempty" example:"2025-11-04T09:00:00Z"`
+	EndTime              *time.Time      `json:"end_time,omitempty" example:"2025-11-04T10:00:00Z"`
+	Type                 *string         `json:"type,omitempty" example:"meeting"`
+	Description          *string         `json:"description,omitempty" example:"Updated team meeting"`
+	Location             *string         `json:"location,omitempty" example:"Conference Room A"`
+	Timezone             *string         `json:"timezone,omitempty" example:"Europe/Berlin"`
+	IsAllDay             *bool           `json:"is_all_day,omitempty" example:"false"`
 }
 
 // CreateCalendarSeriesRequest represents the request payload for creating a calendar series
