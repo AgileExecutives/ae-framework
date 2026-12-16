@@ -128,6 +128,9 @@ func TestTemplateModuleSeedsDatabaseDefaults(t *testing.T) {
 	if loadedWelcome.Name == "" {
 		t.Fatal("welcome template record was not seeded")
 	}
+	if loadedWelcome.Language != "de" {
+		t.Fatalf("expected default template language de, got %q", loadedWelcome.Language)
+	}
 }
 
 func TestWelcomeContractValidation(t *testing.T) {

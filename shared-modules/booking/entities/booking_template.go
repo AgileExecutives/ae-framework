@@ -53,6 +53,11 @@ type BookingTemplate struct {
 	// Empty means all minute marks are allowed based on slot cadence.
 	AllowedStartMinutes MinutesArray `gorm:"type:jsonb" json:"allowed_start_minutes,omitempty"`
 	IgnoreApprovalUnits *bool        `gorm:"default:false" json:"ignore_approval_units,omitempty"`
+
+	// Email template assignments
+	InvitationTemplateID   *uint  `gorm:"default:null" json:"invitation_template_id,omitempty"`
+	ConfirmationTemplateID *uint  `gorm:"default:null" json:"confirmation_template_id,omitempty"`
+	Language               string `gorm:"type:varchar(10);not null;default:'de'" json:"language"`
 }
 
 // IntervalType represents allowed booking intervals

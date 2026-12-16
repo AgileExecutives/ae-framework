@@ -34,6 +34,7 @@ type Template struct {
 	SampleData     datatypes.JSON `json:"sample_data"`
 	Subject        *string        `json:"subject"`
 	TemplateType   string         `json:"template_type"`
+	Language       string         `gorm:"type:varchar(10);not null;default:'de'" json:"language"`
 	CreatedAt      time.Time      `json:"created_at"`
 	UpdatedAt      time.Time      `json:"updated_at"`
 	DeletedAt      gorm.DeletedAt `json:"deleted_at" gorm:"index"`

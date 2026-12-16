@@ -16,6 +16,41 @@ type BookingService struct {
 	repo repo.BookingRepo
 }
 
+func (s *BookingService) validateEmailTemplateAssignments(tenantID uint, config *entities.BookingTemplate) error {
+	if s.db == nil {
+		return nil
+	}
+	assignments := []struct {
+		id        *uint
+		contract  string
+		fieldName string
+	}{
+		{config.InvitationTemplateID, "client_booking_invitation", "invitation_template_id"},
+		{config.ConfirmationTemplateID, "client_booking_confirmation", "confirmation_template_id"},
+	}
+	for _, assignment := range assignments {
+		if assignment.id == nil || *assignment.id == 0 {
+			continue
+		}
+		var count int64
+		query := s.db.Table("templates").
+			Where("id = ? AND tenant_id = ? AND module = ? AND channel = ? AND is_active = ?",
+				*assignment.id, tenantID, "client-management", "EMAIL", true)
+		if assignment.contract == "client_booking_invitation" {
+			query = query.Where("template_key LIKE ?", "client_booking_%_invitation")
+		} else if assignment.contract == "client_booking_confirmation" {
+			query = query.Where("template_key LIKE ?", "client_booking_%_confirmation")
+		}
+		if err := query.Count(&count).Error; err != nil {
+			return fmt.Errorf("failed to validate %s: %w", assignment.fieldName, err)
+		}
+		if count == 0 {
+			return fmt.Errorf("invalid or inactive template assignment for %s", assignment.fieldName)
+		}
+	}
+	return nil
+}
+
 func NewBookingService(db *gorm.DB) *BookingService {
 	return &BookingService{db: db}
 }
@@ -105,26 +140,38 @@ func (s *BookingService) GetOrganizationNameForUser(userID, tenantID uint) (stri
 // CreateConfiguration creates a new booking configuration
 func (s *BookingService) CreateConfiguration(req entities.CreateBookingTemplateRequest, tenantID uint) (*entities.BookingTemplate, error) {
 	config := &entities.BookingTemplate{
-		UserID:              req.UserID,
-		CalendarID:          req.CalendarID,
-		TenantID:            tenantID,
-		Name:                req.Name,
-		Description:         req.Description,
-		SlotDuration:        req.SlotDuration,
-		BufferTime:          req.BufferTime,
-		MaxSeriesBookings:   req.MaxSeriesBookings,
-		AllowedIntervals:    req.AllowedIntervals,
-		NumberOfIntervals:   req.NumberOfIntervals,
-		WeeklyAvailability:  req.WeeklyAvailability,
-		AdvanceBookingDays:  req.AdvanceBookingDays,
-		MinNoticeHours:      req.MinNoticeHours,
-		Timezone:            req.Timezone,
-		MaxBookingsPerDay:   req.MaxBookingsPerDay,
-		AllowBackToBack:     req.AllowBackToBack,
-		BlockDates:          req.BlockDates,
-		AllowSchoolHolidays: req.AllowSchoolHolidays,
-		AllowedStartMinutes: entities.MinutesArray(req.AllowedStartMinutes),
-		IgnoreApprovalUnits: req.IgnoreApprovalUnits,
+		UserID:                 req.UserID,
+		CalendarID:             req.CalendarID,
+		TenantID:               tenantID,
+		Name:                   req.Name,
+		Description:            req.Description,
+		SlotDuration:           req.SlotDuration,
+		BufferTime:             req.BufferTime,
+		MaxSeriesBookings:      req.MaxSeriesBookings,
+		AllowedIntervals:       req.AllowedIntervals,
+		NumberOfIntervals:      req.NumberOfIntervals,
+		WeeklyAvailability:     req.WeeklyAvailability,
+		AdvanceBookingDays:     req.AdvanceBookingDays,
+		MinNoticeHours:         req.MinNoticeHours,
+		Timezone:               req.Timezone,
+		MaxBookingsPerDay:      req.MaxBookingsPerDay,
+		AllowBackToBack:        req.AllowBackToBack,
+		BlockDates:             req.BlockDates,
+		AllowSchoolHolidays:    req.AllowSchoolHolidays,
+		AllowedStartMinutes:    entities.MinutesArray(req.AllowedStartMinutes),
+		IgnoreApprovalUnits:    req.IgnoreApprovalUnits,
+		InvitationTemplateID:   req.InvitationTemplateID,
+		ConfirmationTemplateID: req.ConfirmationTemplateID,
+		Language: func() string {
+			if req.Language == "" {
+				return "de"
+			}
+			return req.Language
+		}(),
+	}
+
+	if err := s.validateEmailTemplateAssignments(tenantID, config); err != nil {
+		return nil, err
 	}
 
 	if s.repo != nil {
@@ -292,6 +339,23 @@ func (s *BookingService) UpdateConfiguration(id uint, tenantID uint, req entitie
 	}
 	if req.IgnoreApprovalUnits != nil {
 		config.IgnoreApprovalUnits = req.IgnoreApprovalUnits
+	}
+	if req.InvitationTemplateID != nil {
+		config.InvitationTemplateID = req.InvitationTemplateID
+	}
+	if req.ConfirmationTemplateID != nil {
+		config.ConfirmationTemplateID = req.ConfirmationTemplateID
+	}
+	if req.Language != nil {
+		if *req.Language == "" {
+			config.Language = "de"
+		} else {
+			config.Language = *req.Language
+		}
+	}
+
+	if err := s.validateEmailTemplateAssignments(tenantID, config); err != nil {
+		return nil, err
 	}
 
 	if s.repo != nil {

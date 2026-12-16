@@ -188,6 +188,7 @@ type CreateTemplateRequest struct {
 	Content        string
 	IsActive       bool
 	IsDefault      bool
+	Language       string
 }
 
 // CreateTemplate persists a template and its content.
@@ -229,6 +230,7 @@ func (s *TemplateService) CreateTemplate(ctx context.Context, req *CreateTemplat
 		Version:        1,
 		IsActive:       req.IsActive,
 		IsDefault:      req.IsDefault,
+		Language:       "de",
 		Subject:        req.Subject,
 	}
 	if err := s.db.WithContext(ctx).Create(&record).Error; err != nil {

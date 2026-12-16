@@ -100,6 +100,11 @@ func ensureStandardTemplates(db *gorm.DB) error {
 	if err := db.AutoMigrate(&templateentities.Template{}, &templateentities.TemplateContract{}); err != nil {
 		return fmt.Errorf("migrate template tables: %w", err)
 	}
+	if err := db.Model(&templateentities.Template{}).
+		Where("language IS NULL OR TRIM(language) = ''").
+		Update("language", "de").Error; err != nil {
+		return fmt.Errorf("set default template language: %w", err)
+	}
 	// Do not create tenant-scoped template rows here. Per-tenant seeding
 	// happens in `RegisterContractsForTenant` via the module's
 	// RegisterContracts callback.
@@ -782,6 +787,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 			Channel:      templateentities.ChannelEmail,
 			Name:         "",
 			Description:  "",
+			Language:     "de",
 			IsActive:     true,
 			IsDefault:    false,
 		}
@@ -863,6 +869,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		if v, ok := payload["is_default"].(bool); ok {
 			t.IsDefault = v
 		}
+		t.Language = "de"
 		if v, ok := payload["template_type"].(string); ok {
 			t.TemplateType = v
 		}
@@ -1075,6 +1082,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		if v, ok := payload["is_default"].(bool); ok {
 			t.IsDefault = v
 		}
+		t.Language = "de"
 		if v, ok := payload["variables"]; ok {
 			if bs, err := json.Marshal(v); err == nil {
 				t.Variables = datatypes.JSON(bs)
@@ -1204,6 +1212,7 @@ func (r *templatesRouteProvider) RegisterRoutes(router *gin.RouterGroup, ctx cor
 		copyRec := src
 		copyRec.ID = 0
 		copyRec.TenantID = templateTenantID(c)
+		copyRec.Language = "de"
 		if name, ok := payload["name"].(string); ok {
 			copyRec.Name = name
 		}

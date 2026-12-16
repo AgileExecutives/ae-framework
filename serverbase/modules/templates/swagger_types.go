@@ -14,6 +14,7 @@ type CreateTemplateRequest struct {
 	SampleData     map[string]interface{} `json:"sample_data,omitempty"`
 	IsActive       bool                   `json:"is_active,omitempty"`
 	IsDefault      bool                   `json:"is_default,omitempty"`
+	Language       string                 `json:"language"`
 }
 
 type UpdateTemplateRequest struct {
@@ -24,6 +25,7 @@ type UpdateTemplateRequest struct {
 	SampleData  map[string]interface{} `json:"sample_data,omitempty"`
 	IsActive    *bool                  `json:"is_active,omitempty"`
 	IsDefault   *bool                  `json:"is_default,omitempty"`
+	Language    *string                `json:"language,omitempty"`
 }
 
 type TemplateResponse struct {
@@ -36,6 +38,7 @@ type TemplateResponse struct {
 	Version        int                    `json:"version,omitempty"`
 	IsActive       bool                   `json:"is_active,omitempty"`
 	IsDefault      bool                   `json:"is_default,omitempty"`
+	Language       string                 `json:"language"`
 	StorageKey     string                 `json:"storage_key,omitempty"`
 	Variables      []string               `json:"variables,omitempty"`
 	SampleData     map[string]interface{} `json:"sample_data,omitempty"`

@@ -22,8 +22,11 @@ type CreateBookingTemplateRequest struct {
 	// Allowed start minute marks within an hour (e.g., [0,15,30,45]). Optional.
 	// Allowed start minute marks within an hour (e.g., [0,15,30,45]). Optional. Empty means all minute marks permitted.
 	// swagger:example [0,15,30,45]
-	AllowedStartMinutes []int `json:"allowed_start_minutes,omitempty"`
-	IgnoreApprovalUnits *bool `json:"ignore_approval_units,omitempty"`
+	AllowedStartMinutes    []int  `json:"allowed_start_minutes,omitempty"`
+	IgnoreApprovalUnits    *bool  `json:"ignore_approval_units,omitempty"`
+	InvitationTemplateID   *uint  `json:"invitation_template_id,omitempty"`
+	ConfirmationTemplateID *uint  `json:"confirmation_template_id,omitempty"`
+	Language               string `json:"language"`
 }
 
 // UpdateBookingTemplateRequest represents the request to update a booking template
@@ -46,8 +49,11 @@ type UpdateBookingTemplateRequest struct {
 	// Allowed start minute marks within an hour (e.g., [0,15,30,45]). Optional.
 	// Allowed start minute marks within an hour (e.g., [0,15,30,45]). Optional. Empty means all minute marks permitted.
 	// swagger:example [0,15,30,45]
-	AllowedStartMinutes []int `json:"allowed_start_minutes,omitempty"`
-	IgnoreApprovalUnits *bool `json:"ignore_approval_units,omitempty"`
+	AllowedStartMinutes    []int   `json:"allowed_start_minutes,omitempty"`
+	IgnoreApprovalUnits    *bool   `json:"ignore_approval_units,omitempty"`
+	InvitationTemplateID   *uint   `json:"invitation_template_id,omitempty"`
+	ConfirmationTemplateID *uint   `json:"confirmation_template_id,omitempty"`
+	Language               *string `json:"language,omitempty"`
 }
 
 // BookingTemplateResponse represents the response for a booking template
@@ -73,10 +79,13 @@ type BookingTemplateResponse struct {
 	AllowSchoolHolidays *bool              `json:"allow_school_holidays,omitempty"`
 	// Allowed start minute marks within an hour (e.g., [0,15,30,45]). Empty when all allowed.
 	// swagger:example [0,15,30,45]
-	AllowedStartMinutes []int  `json:"allowed_start_minutes"`
-	IgnoreApprovalUnits *bool  `json:"ignore_approval_units,omitempty"`
-	CreatedAt           string `json:"created_at"`
-	UpdatedAt           string `json:"updated_at"`
+	AllowedStartMinutes    []int  `json:"allowed_start_minutes"`
+	IgnoreApprovalUnits    *bool  `json:"ignore_approval_units,omitempty"`
+	InvitationTemplateID   *uint  `json:"invitation_template_id,omitempty"`
+	ConfirmationTemplateID *uint  `json:"confirmation_template_id,omitempty"`
+	Language               string `json:"language"`
+	CreatedAt              string `json:"created_at"`
+	UpdatedAt              string `json:"updated_at"`
 }
 
 // ToResponse converts BookingTemplate to BookingTemplateResponse
@@ -107,8 +116,16 @@ func (bc *BookingTemplate) ToResponse() BookingTemplateResponse {
 			}
 			return []int(bc.AllowedStartMinutes)
 		}(),
-		IgnoreApprovalUnits: bc.IgnoreApprovalUnits,
-		CreatedAt:           bc.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
-		UpdatedAt:           bc.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		IgnoreApprovalUnits:    bc.IgnoreApprovalUnits,
+		InvitationTemplateID:   bc.InvitationTemplateID,
+		ConfirmationTemplateID: bc.ConfirmationTemplateID,
+		Language: func() string {
+			if bc.Language == "" {
+				return "de"
+			}
+			return bc.Language
+		}(),
+		CreatedAt: bc.CreatedAt.Format("2006-01-02T15:04:05Z07:00"),
+		UpdatedAt: bc.UpdatedAt.Format("2006-01-02T15:04:05Z07:00"),
 	}
 }
