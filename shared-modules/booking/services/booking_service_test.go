@@ -32,6 +32,50 @@ func setupBookingTestDB(t *testing.T) *gorm.DB {
 	return db
 }
 
+func TestBookingService_GetClientInfoUsesRemainingApprovalUnits(t *testing.T) {
+	db := setupBookingTestDB(t)
+	require.NoError(t, db.Exec(`CREATE TABLE IF NOT EXISTS clients (
+		id INTEGER PRIMARY KEY,
+		tenant_id INTEGER,
+		first_name TEXT,
+		last_name TEXT,
+		email TEXT,
+		phone TEXT,
+		date_of_birth DATETIME,
+		gender TEXT,
+		primary_language TEXT,
+		street_address TEXT,
+		zip TEXT,
+		city TEXT,
+		status TEXT,
+		is_self_payer BOOLEAN,
+		approved_units INTEGER,
+		provider_approval_date DATETIME,
+		deleted_at DATETIME
+	)`).Error)
+	require.NoError(t, db.Exec(`CREATE TABLE IF NOT EXISTS sessions (
+		id INTEGER PRIMARY KEY,
+		tenant_id INTEGER,
+		client_id INTEGER,
+		original_date DATETIME,
+		number_units INTEGER,
+		status TEXT
+	)`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO clients (
+		id, tenant_id, first_name, last_name, status, is_self_payer, approved_units
+	) VALUES (123, 1, 'Mia', 'Muster', 'active', 0, 10)`).Error)
+	require.NoError(t, db.Exec(`INSERT INTO sessions (
+		tenant_id, client_id, original_date, number_units, status
+	) VALUES (1, 123, '2026-12-01', 2, 'billed')`).Error)
+
+	service := services.NewBookingService(db)
+	client, err := service.GetClientInfo(123, 1)
+	require.NoError(t, err)
+	require.NotNil(t, client.ApprovedUnits)
+	assert.Equal(t, 10, *client.ApprovedUnits)
+	assert.Equal(t, 8, client.ApprovalRemaining)
+}
+
 // TestBookingService_CreateConfiguration tests creating a booking configuration
 func TestBookingService_CreateConfigurationClearsStaleTemplateAssignments(t *testing.T) {
 	db := setupBookingTestDB(t)

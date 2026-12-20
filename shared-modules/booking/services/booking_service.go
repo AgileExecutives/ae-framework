@@ -2,6 +2,7 @@ package services
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -87,6 +88,7 @@ type ClientInfo struct {
 	City                 string     `json:"city,omitempty"`
 	Status               string     `json:"status"`
 	OrganizationName     string     `json:"organization_name,omitempty"`
+	IsSelfPayer          bool       `json:"is_self_payer"`
 	ApprovedUnits        *int       `json:"approved_units,omitempty"`
 	ApprovalRemaining    int        `json:"approval_remaining"`
 	ProviderApprovalDate *time.Time `json:"-"`
@@ -100,11 +102,31 @@ func (s *BookingService) GetClientInfo(clientID, tenantID uint) (*ClientInfo, er
 
 	var client ClientInfo
 	err := s.db.Table("clients").
-		Select("id, first_name, last_name, email, phone, date_of_birth, gender, primary_language, street_address, zip, city, status, approved_units, provider_approval_date").
+		Select("id, first_name, last_name, email, phone, date_of_birth, gender, primary_language, street_address, zip, city, status, is_self_payer, approved_units, provider_approval_date").
 		Where("id = ? AND tenant_id = ? AND deleted_at IS NULL", clientID, tenantID).
 		First(&client).Error
 	if err != nil {
 		return nil, err
+	}
+	if client.ApprovedUnits == nil && s.db.Migrator().HasTable("settings") {
+		type settingRow struct {
+			Data []byte
+		}
+		var setting settingRow
+		if err := s.db.Table("settings").
+			Select("data").
+			Where("tenant_id = ? AND domain = ? AND key = ?", tenantID, "billing", "mode").
+			Take(&setting).Error; err == nil {
+			var payload map[string]interface{}
+			if err := json.Unmarshal(setting.Data, &payload); err == nil {
+				if extra, ok := payload["extra_efforts_config"].(map[string]interface{}); ok {
+					if value, ok := extra["default_approved_units"].(float64); ok {
+						approved := int(value)
+						client.ApprovedUnits = &approved
+					}
+				}
+			}
+		}
 	}
 	if client.ApprovedUnits != nil {
 		query := s.db.Table("sessions").

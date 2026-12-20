@@ -674,13 +674,19 @@ func (s *FreeSlotsService) calculateAvailableRecurrences(slots []entities.TimeSl
 		slot := &slots[i]
 
 		// Parse slot start time
-		slotStart, err := time.ParseInLocation(time.RFC3339, slot.StartTime, loc)
+		slotStart, err := time.Parse(time.RFC3339, slot.StartTime)
+		if err != nil {
+			slotStart, err = time.Parse(time.RFC3339Nano, slot.StartTime)
+		}
 		if err != nil {
 			continue
 		}
 
 		// Parse slot end time
-		slotEnd, err := time.ParseInLocation(time.RFC3339, slot.EndTime, loc)
+		slotEnd, err := time.Parse(time.RFC3339, slot.EndTime)
+		if err != nil {
+			slotEnd, err = time.Parse(time.RFC3339Nano, slot.EndTime)
+		}
 		if err != nil {
 			continue
 		}
@@ -774,14 +780,16 @@ func (s *FreeSlotsService) countAvailableRecurrences(slotStart, slotEnd time.Tim
 				continue
 			}
 
-			entryStart := *entry.StartTime
-			entryEnd := *entry.EndTime
+			entryStart := entry.StartTime.UTC()
+			entryEnd := entry.EndTime.UTC()
+			candidateStart := currentStart.UTC()
+			candidateEnd := currentEnd.UTC()
 
 			// Apply buffer time
 			bufferDuration := time.Duration(bufferTime) * time.Minute
 
 			// Check for overlap (with buffer)
-			if currentStart.Before(entryEnd.Add(bufferDuration)) && currentEnd.Add(bufferDuration).After(entryStart) {
+			if candidateStart.Before(entryEnd.Add(bufferDuration)) && candidateEnd.Add(bufferDuration).After(entryStart) {
 				conflicts = true
 				break
 			}
