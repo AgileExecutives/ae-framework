@@ -473,6 +473,18 @@ func TestTemplatePreviewNormalizesLegacyEscapedHTML(t *testing.T) {
 	}
 }
 
+func TestNormalizeLegacyTemplateContentRewritesEscapedBraces(t *testing.T) {
+	content := `<h1>Welcome \{\{.FirstName\}\}!</h1>`
+	normalized := normalizeLegacyTemplateContent(content)
+	rendered, err := renderGoTemplateString(normalized, map[string]interface{}{"FirstName": "Jane"})
+	if err != nil {
+		t.Fatalf("render normalized template: %v", err)
+	}
+	if rendered != "<h1>Welcome Jane!</h1>" {
+		t.Fatalf("unexpected rendered template: %q", rendered)
+	}
+}
+
 func assertOK(t *testing.T, handler http.Handler, path string) {
 	t.Helper()
 	recorder := httptest.NewRecorder()

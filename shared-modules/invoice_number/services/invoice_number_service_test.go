@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/AgileExecutives/ae-framework/serverbase/pkg/settings/repository"
 	sbsettings "github.com/AgileExecutives/ae-framework/serverbase/pkg/settings/services"
@@ -29,6 +30,40 @@ func setupInMemoryDB(t *testing.T) *gorm.DB {
 		t.Fatalf("automigrate settings failed: %v", err)
 	}
 	return db
+}
+
+func TestGenerateInvoiceNumberSkipsExistingLog(t *testing.T) {
+	db := setupInMemoryDB(t)
+	svc := NewInvoiceNumberService(db)
+	now := time.Now()
+	config := DefaultInvoiceConfig()
+
+	occupiedNumber := svc.formatInvoiceNumber(now.Year(), int(now.Month()), 1, config)
+	requireLog := &entities.InvoiceNumberLog{
+		TenantID:       1,
+		OrganizationID: 10,
+		InvoiceNumber:  occupiedNumber,
+		Year:           now.Year(),
+		Month:          int(now.Month()),
+		Sequence:       1,
+		Status:         "active",
+		ReferenceType:  DocumentTypeInvoice,
+		GeneratedAt:    now,
+	}
+	if err := db.Create(requireLog).Error; err != nil {
+		t.Fatalf("failed to create occupied invoice log: %v", err)
+	}
+
+	response, err := svc.GenerateInvoiceNumber(context.Background(), 1, 10, config)
+	if err != nil {
+		t.Fatalf("GenerateInvoiceNumber failed: %v", err)
+	}
+	if response.InvoiceNumber == occupiedNumber {
+		t.Fatalf("generated duplicate invoice number %s", occupiedNumber)
+	}
+	if response.Sequence != 2 {
+		t.Fatalf("expected sequence 2 got %d", response.Sequence)
+	}
 }
 
 func TestGenerateNextInvoiceNumber_Default(t *testing.T) {

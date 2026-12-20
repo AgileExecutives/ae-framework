@@ -485,6 +485,21 @@ func (h *BookingHandler) GetFreeSlots(c *gin.Context) {
 		return
 	}
 
+	if claims.ClientID > 0 && (template.IgnoreApprovalUnits == nil || !*template.IgnoreApprovalUnits) {
+		if client, clientErr := h.service.GetClientInfo(claims.ClientID, claims.TenantID); clientErr == nil &&
+			client.ApprovedUnits != nil {
+			for i := range freeSlots.Slots {
+				recurrences := freeSlots.Slots[i].AvailableRecurrences
+				if recurrences > client.ApprovalRemaining {
+					freeSlots.Slots[i].AvailableRecurrences = client.ApprovalRemaining
+				}
+			}
+			if freeSlots.Config.NumberMax > client.ApprovalRemaining {
+				freeSlots.Config.NumberMax = client.ApprovalRemaining
+			}
+		}
+	}
+
 	c.JSON(http.StatusOK, baseAPI.SuccessResponse("Free slots retrieved successfully", freeSlots))
 }
 

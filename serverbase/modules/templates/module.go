@@ -323,6 +323,8 @@ func normalizeLegacyTemplateContent(content string) string {
 	content = strings.ReplaceAll(content, `\t`, "\t")
 	content = strings.ReplaceAll(content, `\\\"`, `"`)
 	content = strings.ReplaceAll(content, `\"`, `"`)
+	content = strings.ReplaceAll(content, "\\{\\{", "{{")
+	content = strings.ReplaceAll(content, "\\}\\}", "}}")
 	return content
 }
 

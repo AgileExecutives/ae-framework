@@ -45,7 +45,14 @@ func (s *BookingService) validateEmailTemplateAssignments(tenantID uint, config 
 			return fmt.Errorf("failed to validate %s: %w", assignment.fieldName, err)
 		}
 		if count == 0 {
-			return fmt.Errorf("invalid or inactive template assignment for %s", assignment.fieldName)
+			// Imported or removed templates can leave a stale numeric assignment.
+			// Do not block saving the booking template; fall back to the default
+			// template for this contract.
+			if assignment.fieldName == "invitation_template_id" {
+				config.InvitationTemplateID = nil
+			} else {
+				config.ConfirmationTemplateID = nil
+			}
 		}
 	}
 	return nil

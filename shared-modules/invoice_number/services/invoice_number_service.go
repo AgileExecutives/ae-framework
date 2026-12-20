@@ -102,41 +102,56 @@ func (s *InvoiceNumberService) GenerateInvoiceNumber(
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
 
-	// Get next sequence from database
-	sequence, err := s.getNextSequenceFromDB(ctx, tenantID, organizationID, year, month, config)
-	if err != nil {
-		return nil, fmt.Errorf("failed to get next sequence: %w", err)
-	}
-
-	// Format invoice number
-	invoiceNumber := s.formatInvoiceNumber(year, month, sequence, config)
-
-	// Save to log
-	log := &entities.InvoiceNumberLog{
-		TenantID:       tenantID,
-		OrganizationID: organizationID,
-		InvoiceNumber:  invoiceNumber,
-		Year:           year,
-		Month:          month,
-		Sequence:       sequence,
-		Status:         "active",
-		ReferenceType:  config.DocumentType,
-		GeneratedAt:    now,
-	}
-
-	if s.repo != nil {
-		if err := s.repo.CreateLog(ctx, log); err != nil {
-			return nil, fmt.Errorf("failed to save log: %w", err)
+	for attempt := 0; attempt < 100; attempt++ {
+		sequence, err := s.getNextSequenceFromDB(ctx, tenantID, organizationID, year, month, config)
+		if err != nil {
+			return nil, fmt.Errorf("failed to get next sequence: %w", err)
 		}
-	} else {
-		if err := s.db.Create(log).Error; err != nil {
-			return nil, fmt.Errorf("failed to save log: %w", err)
+
+		invoiceNumber := s.formatInvoiceNumber(year, month, sequence, config)
+		log := &entities.InvoiceNumberLog{
+			TenantID:       tenantID,
+			OrganizationID: organizationID,
+			InvoiceNumber:  invoiceNumber,
+			Year:           year,
+			Month:          month,
+			Sequence:       sequence,
+			Status:         "active",
+			ReferenceType:  config.DocumentType,
+			GeneratedAt:    now,
 		}
+
+		var saveErr error
+		if s.repo != nil {
+			saveErr = s.repo.CreateLog(ctx, log)
+		} else if s.db != nil {
+			saveErr = s.db.Create(log).Error
+		} else {
+			return nil, fmt.Errorf("invoice number service has no repository or database")
+		}
+		if saveErr == nil {
+			response := log.ToResponse()
+			response.Format = s.getFormatString(config)
+			return &response, nil
+		}
+		if isInvoiceNumberUniqueViolation(saveErr) {
+			continue
+		}
+		return nil, fmt.Errorf("failed to save log: %w", saveErr)
 	}
 
-	response := log.ToResponse()
-	response.Format = s.getFormatString(config)
-	return &response, nil
+	return nil, fmt.Errorf("could not generate a unique invoice number after 100 attempts")
+}
+
+func isInvoiceNumberUniqueViolation(err error) bool {
+	if err == nil {
+		return false
+	}
+	message := strings.ToLower(err.Error())
+	return strings.Contains(message, "idx_tenant_invoice_number") ||
+		strings.Contains(message, "duplicate key") ||
+		strings.Contains(message, "unique constraint") ||
+		strings.Contains(message, "unique violation")
 }
 
 // GenerateNextInvoiceNumber generates the next invoice number using settings

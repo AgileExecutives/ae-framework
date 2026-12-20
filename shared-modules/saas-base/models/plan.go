@@ -64,7 +64,7 @@ type PlanRequest struct {
 	Name          string  `json:"name" binding:"required"`
 	Slug          string  `json:"slug" binding:"required"`
 	Description   string  `json:"description"`
-	Price         float64 `json:"price" binding:"required"`
+	Price         float64 `json:"price"`
 	Currency      string  `json:"currency"`
 	InvoicePeriod string  `json:"invoice_period"`
 	MaxUsers      int     `json:"max_users"`
@@ -78,7 +78,7 @@ type PlanCreateRequest struct {
 	Name          string  `json:"name" binding:"required"`
 	Slug          string  `json:"slug" binding:"required"`
 	Description   string  `json:"description"`
-	Price         float64 `json:"price" binding:"required"`
+	Price         float64 `json:"price"`
 	Currency      string  `json:"currency"`
 	InvoicePeriod string  `json:"invoice_period"`
 	MaxUsers      int     `json:"max_users"`

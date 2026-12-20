@@ -20,11 +20,43 @@ func setupBookingTestDB(t *testing.T) *gorm.DB {
 	// Auto-migrate the BookingTemplate schema
 	err = db.AutoMigrate(&entities.BookingTemplate{})
 	require.NoError(t, err)
+	require.NoError(t, db.Exec(`CREATE TABLE IF NOT EXISTS templates (
+		id INTEGER PRIMARY KEY,
+		tenant_id INTEGER,
+		module TEXT,
+		template_key TEXT,
+		channel TEXT,
+		is_active BOOLEAN
+	)`).Error)
 
 	return db
 }
 
 // TestBookingService_CreateConfiguration tests creating a booking configuration
+func TestBookingService_CreateConfigurationClearsStaleTemplateAssignments(t *testing.T) {
+	db := setupBookingTestDB(t)
+	service := services.NewBookingService(db)
+	invitationID := uint(999999)
+	confirmationID := uint(999998)
+
+	req := entities.CreateBookingTemplateRequest{
+		UserID:                 1,
+		CalendarID:             1,
+		Name:                   "Stale Assignment Test",
+		SlotDuration:           30,
+		AllowedIntervals:       []entities.IntervalType{entities.IntervalNone},
+		AllowedStartMinutes:    []int{0, 30},
+		InvitationTemplateID:   &invitationID,
+		ConfirmationTemplateID: &confirmationID,
+	}
+
+	config, err := service.CreateConfiguration(req, 1)
+	require.NoError(t, err)
+	require.NotNil(t, config)
+	assert.Nil(t, config.InvitationTemplateID)
+	assert.Nil(t, config.ConfirmationTemplateID)
+}
+
 func TestBookingService_CreateConfiguration(t *testing.T) {
 	db := setupBookingTestDB(t)
 	service := services.NewBookingService(db)
