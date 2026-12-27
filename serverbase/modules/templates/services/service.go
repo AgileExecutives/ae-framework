@@ -89,8 +89,12 @@ func (s *TemplateService) RenderTemplate(ctx context.Context, tenantID uint, tem
 	if err != nil {
 		return "", fmt.Errorf("parse template: %w", err)
 	}
+	renderData := data
+	if record.Channel == templateentities.ChannelEmail {
+		renderData = emailTemplateDataForRender(data)
+	}
 	var buf bytes.Buffer
-	if err := tmpl.Execute(&buf, data); err != nil {
+	if err := tmpl.Execute(&buf, renderData); err != nil {
 		return "", fmt.Errorf("render template: %w", err)
 	}
 	rendered := buf.String()
@@ -101,6 +105,10 @@ func (s *TemplateService) RenderTemplate(ctx context.Context, tenantID uint, tem
 			if logo, ok := value["Logo"].(map[string]interface{}); ok {
 				logoCID, _ = logo["cid_url"].(string)
 			}
+		}
+		if logoCID != "" {
+			rendered = strings.ReplaceAll(rendered, `src="#ZgotmplZ"`, `src="cid:organization-logo"`)
+			rendered = strings.ReplaceAll(rendered, `SRC="#ZgotmplZ"`, `SRC="cid:organization-logo"`)
 		}
 		if logoCID != "" && !strings.Contains(rendered, "cid:organization-logo") {
 			logoHTML := fmt.Sprintf(`<div style="text-align:center;margin-bottom:16px"><img src="%s" alt="Organization logo" style="max-width:200px;max-height:80px;object-fit:contain"></div>`, logoCID)
@@ -116,6 +124,31 @@ func (s *TemplateService) RenderTemplate(ctx context.Context, tenantID uint, tem
 		}
 	}
 	return rendered, nil
+}
+
+func emailTemplateDataForRender(data interface{}) interface{} {
+	values, ok := data.(map[string]interface{})
+	if !ok {
+		return data
+	}
+
+	renderValues := make(map[string]interface{}, len(values))
+	for key, value := range values {
+		renderValues[key] = value
+	}
+
+	if logo, ok := values["Logo"].(map[string]interface{}); ok {
+		renderLogo := make(map[string]interface{}, len(logo))
+		for key, value := range logo {
+			renderLogo[key] = value
+		}
+		if cidURL, ok := logo["cid_url"].(string); ok && strings.HasPrefix(cidURL, "cid:") {
+			renderLogo["cid_url"] = template.URL(cidURL)
+		}
+		renderValues["Logo"] = renderLogo
+	}
+
+	return renderValues
 }
 
 func (s *TemplateService) GetTemplate(ctx context.Context, tenantID uint, templateID uint) (*Template, error) {
