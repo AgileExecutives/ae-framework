@@ -43,6 +43,7 @@ type CalendarEntry struct {
 	StartTime            *time.Time      `gorm:"column:start_time" json:"start_time,omitempty" example:"2025-11-04T09:00:00Z"`
 	EndTime              *time.Time      `gorm:"column:end_time" json:"end_time,omitempty" example:"2025-11-04T10:00:00Z"`
 	Type                 string          `gorm:"size:50" json:"type,omitempty" example:"meeting"`
+	Classification       string          `gorm:"size:50" json:"classification,omitempty" example:"primary"`
 	Description          string          `gorm:"type:text" json:"description,omitempty" example:"Team meeting"`
 	Location             string          `gorm:"size:255" json:"location,omitempty" example:"Conference Room A"`
 	Timezone             string          `gorm:"size:100;default:'UTC'" json:"timezone,omitempty" example:"Europe/Berlin"`
@@ -70,6 +71,7 @@ type CalendarSeries struct {
 	EndTime              *time.Time      `gorm:"column:end_time" json:"end_time,omitempty" example:"2025-11-04T10:00:00Z"`
 	LastDate             *time.Time      `gorm:"column:last_date" json:"last_date,omitempty" example:"2025-12-31T23:59:59Z"`
 	Description          string          `gorm:"type:text" json:"description,omitempty" example:"Weekly team meeting"`
+	Classification       string          `gorm:"size:50" json:"classification,omitempty" example:"primary"`
 	Location             string          `gorm:"size:255" json:"location,omitempty" example:"Conference Room A"`
 	Timezone             string          `gorm:"size:100;default:'UTC'" json:"timezone,omitempty" example:"Europe/Berlin"`
 	EntryUUID            string          `gorm:"size:255;uniqueIndex;not null" json:"entry_uuid"`
@@ -133,6 +135,7 @@ type CreateCalendarEntryRequest struct {
 	StartTime            *time.Time      `json:"start_time,omitempty" example:"2025-11-04T09:00:00Z"`
 	EndTime              *time.Time      `json:"end_time,omitempty" example:"2025-11-04T10:00:00Z"`
 	Type                 string          `json:"type,omitempty" example:"meeting"`
+	Classification       string          `json:"classification,omitempty" example:"primary"`
 	Description          string          `json:"description,omitempty" example:"Team meeting"`
 	Location             string          `json:"location,omitempty" example:"Conference Room A"`
 	Timezone             string          `json:"timezone,omitempty" example:"Europe/Berlin"`
@@ -143,6 +146,7 @@ type CreateCalendarEntryRequest struct {
 type UpdateCalendarEntryRequest struct {
 	Title                *string         `json:"title,omitempty" example:"Updated Meeting"`
 	IsException          *bool           `json:"is_exception,omitempty" example:"false"`
+	Classification       *string         `json:"classification,omitempty" example:"primary"`
 	PositionInSeries     *int            `json:"position_in_series,omitempty" example:"1"`
 	ExternalUID          *string         `json:"external_uid,omitempty"`
 	ExternalCalendarUUID *string         `json:"external_calendar_uuid,omitempty"`
@@ -160,6 +164,7 @@ type UpdateCalendarEntryRequest struct {
 type CreateCalendarSeriesRequest struct {
 	CalendarID           uint            `json:"calendar_id" binding:"required" example:"1"`
 	Title                string          `json:"title" binding:"required" example:"Weekly Meeting"`
+	Classification       string          `json:"classification,omitempty" example:"primary"`
 	Participants         json.RawMessage `json:"participants,omitempty" swaggertype:"object"`
 	IntervalType         string          `json:"interval_type" binding:"required,oneof=none weekly monthly-date monthly-day yearly" example:"weekly"`
 	IntervalValue        int             `json:"interval_value" binding:"required,min=1" example:"1"`
@@ -176,6 +181,7 @@ type CreateCalendarSeriesRequest struct {
 // UpdateCalendarSeriesRequest represents the request payload for updating a calendar series
 type UpdateCalendarSeriesRequest struct {
 	Title         *string         `json:"title,omitempty" example:"Weekly Meeting Updated"`
+	Classification *string        `json:"classification,omitempty" example:"primary"`
 	Participants  json.RawMessage `json:"participants,omitempty" swaggertype:"object"`
 	IntervalType  *string         `json:"interval_type,omitempty" example:"weekly"`
 	IntervalValue *int            `json:"interval_value,omitempty" example:"1"`
@@ -277,6 +283,7 @@ type CalendarEntryResponse struct {
 	StartTime        *time.Time              `json:"start_time,omitempty"`
 	EndTime          *time.Time              `json:"end_time,omitempty"`
 	Type             string                  `json:"type,omitempty"`
+	Classification   string                  `json:"classification,omitempty"`
 	Description      string                  `json:"description,omitempty"`
 	Location         string                  `json:"location,omitempty"`
 	Timezone         string                  `json:"timezone,omitempty"`
@@ -293,6 +300,7 @@ type CalendarSeriesResponse struct {
 	UserID               uint            `json:"user_id"`
 	CalendarID           uint            `json:"calendar_id"`
 	Title                string          `json:"title"`
+	Classification       string          `json:"classification,omitempty"`
 	Participants         json.RawMessage `json:"participants,omitempty" swaggertype:"object"`
 	IntervalType         string          `json:"interval_type"`
 	IntervalValue        int             `json:"interval_value"`
@@ -381,6 +389,7 @@ func (ce *CalendarEntry) ToResponse() CalendarEntryResponse {
 		StartTime:        ce.StartTime,
 		EndTime:          ce.EndTime,
 		Type:             ce.Type,
+		Classification:   ce.Classification,
 		Description:      ce.Description,
 		Location:         ce.Location,
 		Timezone:         ce.Timezone,
@@ -413,6 +422,7 @@ func (cs *CalendarSeries) ToResponse() CalendarSeriesResponse {
 		EndTime:              cs.EndTime,
 		LastDate:             cs.LastDate,
 		Description:          cs.Description,
+		Classification:       cs.Classification,
 		Location:             cs.Location,
 		Timezone:             cs.Timezone,
 		EntryUUID:            cs.EntryUUID,

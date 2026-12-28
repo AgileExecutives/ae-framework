@@ -262,6 +262,7 @@ func (s *CalendarService) CreateCalendarEntry(req entities.CreateCalendarEntryRe
 		StartTime:            req.StartTime,
 		EndTime:              req.EndTime,
 		Type:                 req.Type,
+		Classification:       req.Classification,
 		Description:          req.Description,
 		Location:             req.Location,
 		Timezone:             req.Timezone,
@@ -375,6 +376,9 @@ func (s *CalendarService) UpdateCalendarEntry(id, tenantID, userID uint, req ent
 	if req.Type != nil {
 		entry.Type = *req.Type
 	}
+	if req.Classification != nil {
+		entry.Classification = *req.Classification
+	}
 	if req.Description != nil {
 		entry.Description = *req.Description
 	}
@@ -470,6 +474,7 @@ func (s *CalendarService) CreateCalendarSeries(req entities.CreateCalendarSeries
 		UserID:               userID,
 		CalendarID:           req.CalendarID,
 		Title:                req.Title,
+		Classification:       req.Classification,
 		Participants:         req.Participants,
 		IntervalType:         req.IntervalType,
 		IntervalValue:        req.IntervalValue,
@@ -517,6 +522,7 @@ func (s *CalendarService) CreateCalendarSeriesWithEntries(req entities.CreateCal
 		UserID:               userID,
 		CalendarID:           req.CalendarID,
 		Title:                req.Title,
+		Classification:       req.Classification,
 		Participants:         req.Participants,
 		IntervalType:         req.IntervalType,
 		IntervalValue:        req.IntervalValue,
@@ -611,6 +617,7 @@ func (s *CalendarService) generateSeriesEntries(series *entities.CalendarSeries,
 				StartTime:        &startTime,
 				EndTime:          &endTime,
 				Type:             "recurring",
+				Classification:   series.Classification,
 				Description:      series.Description,
 				Location:         series.Location,
 				Timezone:         series.Timezone,
@@ -654,6 +661,7 @@ func (s *CalendarService) generateSeriesEntries(series *entities.CalendarSeries,
 				StartTime:        &startTime,
 				EndTime:          &endTime,
 				Type:             "recurring",
+				Classification:   series.Classification,
 				Description:      series.Description,
 				Location:         series.Location,
 				Timezone:         series.Timezone,
@@ -696,6 +704,7 @@ func (s *CalendarService) generateSeriesEntries(series *entities.CalendarSeries,
 				StartTime:        &startTime,
 				EndTime:          &endTime,
 				Type:             "recurring",
+				Classification:   series.Classification,
 				Description:      series.Description,
 				Location:         series.Location,
 				Timezone:         series.Timezone,
@@ -763,6 +772,14 @@ func (s *CalendarService) UpdateCalendarSeries(id, tenantID, userID uint, req en
 	// Update fields if provided
 	if req.Title != nil {
 		series.Title = *req.Title
+	}
+	if req.Classification != nil {
+		series.Classification = *req.Classification
+		if err := s.db.Model(&entities.CalendarEntry{}).
+			Where("tenant_id = ? AND user_id = ? AND series_id = ?", tenantID, userID, series.ID).
+			Update("classification", *req.Classification).Error; err != nil {
+			return nil, fmt.Errorf("failed to update series entry colors: %w", err)
+		}
 	}
 	if req.Participants != nil {
 		series.Participants = req.Participants
