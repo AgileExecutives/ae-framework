@@ -64,7 +64,11 @@ function main() {
     process.exit(1)
   }
 
-  const files = fs.readdirSync(localesDir).filter(f => f.endsWith('.ts') || f.endsWith('.js'))
+  const files = fs.readdirSync(localesDir).filter(f =>
+    (f.endsWith('.ts') || f.endsWith('.js')) &&
+    f !== 'index.ts' &&
+    f !== 'index.js'
+  )
   if (!files.includes('en.ts') && !files.includes('en.js')) {
     console.error('Base locale `en` not found in', localesDir)
     process.exit(1)

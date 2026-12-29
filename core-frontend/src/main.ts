@@ -4,13 +4,15 @@ import routes from './router/routes.ts'
 import { createApiClient } from './config/api-config.ts'
 import { useAuthStore } from '@@/stores/auth'
 import MainApp from './App.vue'
+import appLocales from './locales/index.ts'
 import './style.css'
 
 // Initialize the global API client (default to relative path so Vite proxy applies in dev)
 createApiClient()
 
 const {app} = createBaseApp(MainApp, {
-    routes
+    routes,
+    locales: appLocales,
 } )
 
 // Initialize auth store after app is mounted

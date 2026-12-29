@@ -6,7 +6,7 @@
       <LogoutButton />
     </div>
     <div class="flex h-full w-full items-center justify-center px-4 ">
-      <h1 class="text-3xl font-bold">Welcome to a restricted Page</h1>
+      <h1 class="text-3xl font-bold">{{ $t('app.restrictedWelcome') }}</h1>
     </div>
   </div>
 </template>

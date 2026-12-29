@@ -5,6 +5,7 @@
 
 import { createApp } from 'vue'
 import { createI18n } from 'vue-i18n'
+import type { LocaleMessage } from '@intlify/core-base'
 import type { RouteRecordRaw } from 'vue-router'
 
 // Import language files
@@ -31,14 +32,16 @@ export { useAuthStore } from './stores/auth.ts'
 export interface CreateBaseAppOptions {
     routes?: RouteRecordRaw[]
     overrideRoot?: boolean  // If true, removes the default '/' route
+    locales?: Record<string, LocaleMessage>
 }
 
 export function createBaseApp(AppComponent: any, options?: CreateBaseAppOptions) {
 
-    const messages = {
+    const baseMessages: Record<string, LocaleMessage> = {
         en,
         de,
     }
+    const messages = mergeLocaleMessages(baseMessages, options?.locales)
     const i18n = createI18n({
         legacy: false,
         locale: 'de',
@@ -71,6 +74,55 @@ export function createBaseApp(AppComponent: any, options?: CreateBaseAppOptions)
     addMiddleware(routerInstance)
 
     return { app, router: routerInstance }
+}
+
+function mergeLocaleMessages(
+    baseMessages: Record<string, LocaleMessage>,
+    appMessages?: Record<string, LocaleMessage>,
+) {
+    if (!appMessages) {
+        return baseMessages
+    }
+
+    const merged: Record<string, LocaleMessage> = {}
+    const localeNames = new Set([...Object.keys(baseMessages), ...Object.keys(appMessages)])
+
+    localeNames.forEach((localeName) => {
+        merged[localeName] = deepMerge(
+            baseMessages[localeName] ?? {},
+            appMessages[localeName] ?? {},
+        )
+    })
+
+    return merged
+}
+
+function deepMerge(
+    base: LocaleMessage,
+    extension: LocaleMessage,
+): LocaleMessage {
+    const merged: LocaleMessage = { ...base }
+
+    Object.entries(extension).forEach(([key, value]) => {
+        const baseValue = merged[key]
+        if (
+            baseValue &&
+            value &&
+            typeof baseValue === 'object' &&
+            typeof value === 'object' &&
+            !Array.isArray(baseValue) &&
+            !Array.isArray(value)
+        ) {
+            merged[key] = deepMerge(
+                baseValue as LocaleMessage,
+                value as LocaleMessage,
+            )
+        } else {
+            merged[key] = value
+        }
+    })
+
+    return merged
 }
 
 // App Configuration
