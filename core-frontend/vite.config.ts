@@ -76,7 +76,8 @@ export default defineConfig({
   resolve: {
     alias: {
       '@': fileURLToPath(new URL('./src', import.meta.url)),
-      '@@': path.resolve(__dirname, './src/framework')
+      '@@': path.resolve(__dirname, './src/framework'),
+      '@ae/api-client-test': fileURLToPath(new URL('../api-client-test/src/index.ts', import.meta.url)),
     },
   },
 })

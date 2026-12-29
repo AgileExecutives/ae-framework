@@ -53,6 +53,8 @@ jobs:
 
       - name: Test module
         working-directory: ${{ matrix.module }}
+        env:
+          CHROMEDP_NO_SANDBOX: "true"
         run: go test ./...
 
   frontend:
@@ -87,6 +89,7 @@ jobs:
         run: |
           npm ci --prefix core-frontend
           npm ci --prefix api-client-test
+          npm run buildOnly --prefix api-client-test
 
       - name: Install Playwright Chromium
         if: matrix.target == 'e2e'

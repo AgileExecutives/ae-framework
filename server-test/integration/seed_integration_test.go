@@ -21,7 +21,7 @@ func TestDatabaseSeeding(t *testing.T) {
 	// The test harness StartServer sets deterministic admin credentials
 	// (see StartServer in testutil.go). Use those to login and inspect
 	// the returned user payload for tenant/org ids.
-	creds := map[string]string{"email": "testuser@unburdy.de", "password": "newpass123"}
+	creds := map[string]string{"email": "testuser@unburdy.de", "password": "NewPass123!"}
 	b, _ := json.Marshal(creds)
 
 	resp, err := client.Post(testServerAPIBaseURL()+"/auth/login", "application/json", bytes.NewReader(b))

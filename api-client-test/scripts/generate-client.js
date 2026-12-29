@@ -155,7 +155,9 @@ function generateApiClient(openApiSpec) {
       
       // Determine response type
       const isListEndpoint = methodName.includes('get') && (methodName.includes('s') || methodName.includes('search'));
-      const responseType = isListEndpoint ? 'any' : 'ApiResponse<any>';
+      const responseType = isListEndpoint
+        ? 'any'
+        : endpoint.responses?.['204'] ? "ApiResponse<any> | '' | undefined" : 'ApiResponse<any>';
       
       // Generate method body
       if (hasPathParams) {
@@ -177,17 +179,8 @@ function generateApiClient(openApiSpec) {
         requestArgs.push('params');
       }
       
-      if (endpoint.method === 'DELETE') {
-        methodCode += `    const response = await this.request<ApiResponse<any>>(${requestArgs.join(', ')});\n`;
-        methodCode += `    return response || { success: true };\n`;
-      } else {
-        methodCode += `    const response = await this.request<${responseType}>(${requestArgs.join(', ')});\n`;
-        if (isListEndpoint) {
-          methodCode += `    return response;\n`;
-        } else {
-          methodCode += `    return response;\n`;
-        }
-      }
+      methodCode += `    const response = await this.request<${responseType}>(${requestArgs.join(', ')});\n`;
+      methodCode += `    return response;\n`;
       
       methodCode += '  }\n';
       methods.push(methodCode);

@@ -29,7 +29,7 @@ func RegisterUserAndToken(t *testing.T) (string, string, string, string) {
 	reg := map[string]interface{}{
 		"email":        fmt.Sprintf("helper+%s@example.com", uniq),
 		"username":     "helper_" + uniq,
-		"password":     "helperPass123",
+		"password":     "helperPass123!",
 		"first_name":   "Helper",
 		"last_name":    "User",
 		"company_name": "Helper Co " + uniq,

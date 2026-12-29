@@ -134,6 +134,20 @@ describe('API Authentication and Authorization Unit Tests', () => {
   });
 
   describe('Client Methods', () => {
+    it('preserves DELETE responses and errors', async () => {
+      mockAxiosInstance.request.mockResolvedValueOnce({ data: undefined });
+      await expect(client.deleteCalendarEntry(42)).resolves.toBeUndefined();
+      expect(mockAxiosInstance.request).toHaveBeenCalledWith(
+        expect.objectContaining({ method: 'DELETE', url: '/calendar-entries/42' })
+      );
+
+      mockAxiosInstance.request.mockResolvedValueOnce({ data: { success: false } });
+      await expect(client.deleteCalendarEntry(42)).resolves.toEqual({ success: false });
+
+      mockAxiosInstance.request.mockRejectedValueOnce(new Error('request failed'));
+      await expect(client.deleteCalendarEntry(42)).rejects.toThrow('request failed');
+    });
+
     it('should handle registration requests', async () => {
       const mockRegisterResponse = {
         data: {

@@ -274,7 +274,7 @@ export type Client = any;`
   async deleteBookingTemplate(id: number) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', \`/booking/templates/\${id}\`, undefined);
-    return response || { success: true };
+    return response;
   }`;
       
       if (clientContent.includes(insertAfter)) {

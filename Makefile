@@ -74,18 +74,22 @@ test-api-client: check-node
 
 test-unit: check-node
 	@echo "=== Running frontend unit tests ==="
+	cd api-client-test && npm ci && npm run buildOnly
 	cd core-frontend && npm ci && npm run test:unit -- --run
 
 test-component: check-node
 	@echo "=== Running frontend component tests ==="
+	cd api-client-test && npm ci && npm run buildOnly
 	cd core-frontend && npm ci && npm run test:component
 
 test-integration: check-node
 	@echo "=== Running frontend integration tests ==="
+	cd api-client-test && npm ci && npm run buildOnly
 	cd core-frontend && npm ci && npm run test:integration
 
 test-e2e: check-node
 	@echo "=== Running frontend Playwright e2e tests ==="
+	cd api-client-test && npm ci && npm run buildOnly
 	cd core-frontend && npm ci && npx playwright install chromium && npm run test:e2e
 
 test: test-backend test-api-client test-unit test-component test-integration test-e2e

@@ -3,6 +3,8 @@ package services
 import (
 	"context"
 	"fmt"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/AgileExecutives/ae-framework/shared-modules/documents/entities"
@@ -107,8 +109,19 @@ func (s *PDFService) GeneratePDFFromTemplate(ctx context.Context, req *GenerateP
 // convertHTMLToPDF converts HTML content to PDF using chromedp
 func (s *PDFService) convertHTMLToPDF(ctx context.Context, html string) ([]byte, error) {
 	// Create chromedp context with timeout
-	chromedpCtx, cancel := chromedp.NewContext(ctx)
+	allocatorCtx := ctx
+	cancelAllocator := func() {}
+	if chromedpNoSandbox() {
+		opts := append(chromedp.DefaultExecAllocatorOptions[:],
+			chromedp.NoSandbox,
+			chromedp.DisableGPU,
+		)
+		allocatorCtx, cancelAllocator = chromedp.NewExecAllocator(ctx, opts...)
+	}
+
+	chromedpCtx, cancel := chromedp.NewContext(allocatorCtx)
 	defer cancel()
+	defer cancelAllocator()
 
 	// Set timeout for PDF generation
 	chromedpCtx, cancel = context.WithTimeout(chromedpCtx, 30*time.Second)
@@ -155,6 +168,14 @@ func (s *PDFService) convertHTMLToPDF(ctx context.Context, html string) ([]byte,
 	}
 
 	return pdfBuffer, nil
+}
+
+func chromedpNoSandbox() bool {
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("CHROMEDP_NO_SANDBOX")), "true") {
+		return true
+	}
+
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("CI")), "true")
 }
 
 // saveDocument saves PDF data to storage and creates a database record

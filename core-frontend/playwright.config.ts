@@ -1,7 +1,10 @@
 import process from 'node:process'
+import fs from 'node:fs'
 import { defineConfig, devices } from '@playwright/test'
 
-process.loadEnvFile?.('./.env')
+if (fs.existsSync('./.env')) {
+  process.loadEnvFile?.('./.env')
+}
 const isCI = !!process.env.CI
 const frontendPort = isCI ? 4173 : 3005
 const backendPort = process.env.PORT || '8081'

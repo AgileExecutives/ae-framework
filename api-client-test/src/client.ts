@@ -206,7 +206,7 @@ export class AESaasApiClient {
   async deleteBookingTemplate(id: number) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/booking/templates/${id}`, undefined);
-    return response || { success: true };
+    return response;
   }
 
   async getBookingTemplate(id: number) {
@@ -234,7 +234,7 @@ export class AESaasApiClient {
   async deleteCalendarEntry(id: number) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/calendar-entries/${id}`, undefined);
-    return response || { success: true };
+    return response;
   }
 
   async getCalendarEntryById(id: number) {
@@ -262,7 +262,7 @@ export class AESaasApiClient {
   async deleteCalendarSeries(id: number, data: any) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/calendar-series/${id}`, data);
-    return response || { success: true };
+    return response;
   }
 
   async getCalendarSeriesById(id: number) {
@@ -300,7 +300,7 @@ export class AESaasApiClient {
   async deleteCalendar(id: number) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/calendars/${id}`, undefined);
-    return response || { success: true };
+    return response;
   }
 
   async getCalendarById(id: number) {
@@ -349,7 +349,7 @@ export class AESaasApiClient {
   async deleteInvoice(id: number) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/client-invoices/${id}`, undefined);
-    return response || { success: true };
+    return response;
   }
 
   async getInvoiceById(id: number) {
@@ -496,7 +496,7 @@ export class AESaasApiClient {
   async deleteClient(id: number) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/clients/${id}`, undefined);
-    return response || { success: true };
+    return response;
   }
 
   async getClientById(id: number) {
@@ -539,13 +539,13 @@ export class AESaasApiClient {
 
   async unsubscribeFromNewsletter(params?: Record<string, any>) {
     const response = await this.request<ApiResponse<any>>('DELETE', `/contacts/newsletter/unsubscribe`, undefined, params);
-    return response || { success: true };
+    return response;
   }
 
   async deleteContact(id: string) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/contacts/${id}`, undefined);
-    return response || { success: true };
+    return response;
   }
 
   async getContactById(id: string) {
@@ -578,7 +578,7 @@ export class AESaasApiClient {
   async deleteCostProvider(id: number) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/cost-providers/${id}`, undefined);
-    return response || { success: true };
+    return response;
   }
 
   async getCostProviderById(id: number) {
@@ -632,7 +632,7 @@ export class AESaasApiClient {
   async deleteExternalCalendar(id: number) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/external-calendars/${id}`, undefined);
-    return response || { success: true };
+    return response;
   }
 
   async getExternalCalendarById(id: number) {
@@ -660,7 +660,7 @@ export class AESaasApiClient {
   async deleteExtraEffort(id: number) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/extra-efforts/${id}`, undefined);
-    return response || { success: true };
+    return response;
   }
 
   async getExtraEffort(id: number) {
@@ -714,7 +714,7 @@ export class AESaasApiClient {
   async deleteOrganization(id: number) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/organizations/${id}`, undefined);
-    return response || { success: true };
+    return response;
   }
 
   async getOrganizationById(id: number) {
@@ -774,7 +774,7 @@ export class AESaasApiClient {
   async deleteSession(id: number) {
     if (!id) throw new Error('id is required');
     const response = await this.request<ApiResponse<any>>('DELETE', `/sessions/${id}`, undefined);
-    return response || { success: true };
+    return response;
   }
 
   async getSessionById(id: number) {

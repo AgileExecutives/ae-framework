@@ -80,7 +80,7 @@ func StartServer(t *testing.T) (serverDir string, cleanup func()) {
 	env = append(env, "FEATURE_EMAIL_VERIFICATION=false")
 	env = append(env, "USE_IN_MEMORY_DB=true")
 	env = append(env, "ADMIN_USER=testuser@unburdy.de")
-	env = append(env, "ADMIN_PASSWORD=newpass123")
+	env = append(env, "ADMIN_PASSWORD=NewPass123!")
 	env = append(env, "MOCK_EMAIL=true")
 	env = append(env, "PORT="+testPort)
 	cmd.Env = env
