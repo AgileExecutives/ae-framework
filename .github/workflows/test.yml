@@ -1,0 +1,165 @@
+name: Test
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+env:
+  CI: true
+
+jobs:
+  go-modules:
+    name: Go ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - serverbase
+          - server-test
+          - shared-modules/audit
+          - shared-modules/booking
+          - shared-modules/calendar
+          - shared-modules/documents
+          - shared-modules/invoice
+          - shared-modules/invoice_number
+          - shared-modules/organization
+          - shared-modules/pdf
+          - shared-modules/saas-base
+          - shared-modules/settings
+          - shared-modules/static
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26"
+          cache: true
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+
+      - name: Verify go.mod and go.sum are tidy
+        working-directory: ${{ matrix.module }}
+        run: |
+          cp go.mod /tmp/go.mod.before
+          if [ -f go.sum ]; then cp go.sum /tmp/go.sum.before; fi
+          go mod tidy
+          cmp /tmp/go.mod.before go.mod
+          if [ -f go.sum ]; then cmp /tmp/go.sum.before go.sum; elif [ -f /tmp/go.sum.before ]; then exit 1; fi
+
+      - name: Test module
+        working-directory: ${{ matrix.module }}
+        run: go test ./...
+
+  frontend:
+    name: Frontend ${{ matrix.target }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: unit
+            command: cd core-frontend && npm run test:unit -- --run
+          - target: component
+            command: cd core-frontend && npm run test:component
+          - target: integration
+            command: cd core-frontend && npm run test:integration
+          - target: api-client
+            command: cd api-client-test && npm test -- --run
+          - target: e2e
+            command: cd core-frontend && npm run test:e2e
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: |
+            core-frontend/package-lock.json
+            api-client-test/package-lock.json
+
+      - name: Install frontend dependencies
+        run: |
+          npm ci --prefix core-frontend
+          npm ci --prefix api-client-test
+
+      - name: Install Playwright Chromium
+        if: matrix.target == 'e2e'
+        working-directory: core-frontend
+        run: npx playwright install --with-deps chromium
+
+      - name: Run test
+        env:
+          PORT: "8081"
+          SERVER_ADDR: ":8081"
+          USE_IN_MEMORY_DB: "true"
+          MOCK_EMAIL: "true"
+          RATE_LIMIT_ENABLED: "false"
+          FEATURE_EMAIL_VERIFICATION: "false"
+          E2E_API_BASE_URL: "http://localhost:8081/api/v1"
+          VITE_API_BASE_URL: "http://localhost:8081/api/v1"
+        run: ${{ matrix.command }}
+
+      - name: Upload Playwright report
+        if: failure() && matrix.target == 'e2e'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: core-frontend/playwright-report/
+          if-no-files-found: ignore
+
+      - name: Upload Playwright traces
+        if: failure() && matrix.target == 'e2e'
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-traces
+          path: core-frontend/test-results/
+          if-no-files-found: ignore
+
+  complete-suite:
+    name: Complete make test suite
+    runs-on: ubuntu-latest
+    needs:
+      - go-modules
+      - frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26"
+          cache: true
+          cache-dependency-path: |
+            **/go.sum
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: |
+            core-frontend/package-lock.json
+            api-client-test/package-lock.json
+
+      - name: Install frontend dependencies and Playwright Chromium
+        run: |
+          npm ci --prefix core-frontend
+          npm ci --prefix api-client-test
+          cd core-frontend
+          npx playwright install --with-deps chromium
+
+      - name: Run complete suite
+        env:
+          PORT: "8081"
+          SERVER_ADDR: ":8081"
+          USE_IN_MEMORY_DB: "true"
+          MOCK_EMAIL: "true"
+          RATE_LIMIT_ENABLED: "false"
+          FEATURE_EMAIL_VERIFICATION: "false"
+          E2E_API_BASE_URL: "http://localhost:8081/api/v1"
+          VITE_API_BASE_URL: "http://localhost:8081/api/v1"
+        run: make test

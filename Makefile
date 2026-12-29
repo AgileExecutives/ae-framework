@@ -7,7 +7,7 @@ MODULES := serverbase server-test shared-modules/audit shared-modules/booking sh
 
 .PHONY: all build-all root-build staticcheck test test-backend test-api-client \
 	test-unit test-component test-integration test-e2e unit integration check-node \
-	run-server-test clean help
+	run-server-test smoke-server-test clean help
 
 all: build-all
 
@@ -27,6 +27,7 @@ help:
 	@printf "  test-integration Run frontend integration tests\n"
 	@printf "  test-e2e        Run frontend Playwright tests\n"
 	@printf "  run-server-test Build and run server-test binary\n"
+	@printf "  smoke-server-test Build and smoke-test server-test\n"
 	@printf "  clean           Remove local build artifacts\n"
 	@printf "  swagger         Generate Swagger docs for serverbase and shared-modules\n"
 
@@ -101,6 +102,26 @@ unit:
 run-server-test:
 	@echo "Building and running server-test"; \
 	(cd server-test && go build -o server-test-bin . && ./server-test-bin)
+
+smoke-server-test:
+	@set -euo pipefail; \
+	cd server-test; \
+	go build -o server-test-smoke-bin .; \
+	PORT=18081 SERVER_ADDR=:18081 USE_IN_MEMORY_DB=true MOCK_EMAIL=true RATE_LIMIT_ENABLED=false FEATURE_EMAIL_VERIFICATION=false \
+		./server-test-smoke-bin >/tmp/ae-server-smoke.log 2>&1 & \
+	server_pid=$$!; \
+	cleanup() { kill $$server_pid 2>/dev/null || true; wait $$server_pid 2>/dev/null || true; rm -f server-test-smoke-bin; }; \
+	trap cleanup EXIT; \
+	for attempt in $$(seq 1 30); do \
+		if curl --fail --silent --show-error http://127.0.0.1:18081/api/v1/health >/dev/null; then \
+			echo "server-test smoke test passed"; \
+			exit 0; \
+		fi; \
+		sleep 1; \
+	done; \
+	cat /tmp/ae-server-smoke.log >&2; \
+	echo "server-test smoke test failed" >&2; \
+	exit 1
 
 integration:
 	@set -e; \

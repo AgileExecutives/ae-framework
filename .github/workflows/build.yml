@@ -1,0 +1,103 @@
+name: Build
+
+on:
+  push:
+    tags:
+      - "*"
+  workflow_dispatch:
+    inputs:
+      push-image:
+        description: Push the server-test OCI image to GHCR
+        required: true
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+env:
+  REGISTRY: docker.io
+  IMAGE_NAME: unburdy/unburdy
+
+jobs:
+  build-go:
+    name: Build Go ${{ matrix.module }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        module:
+          - serverbase
+          - server-test
+          - shared-modules/audit
+          - shared-modules/booking
+          - shared-modules/calendar
+          - shared-modules/documents
+          - shared-modules/invoice
+          - shared-modules/invoice_number
+          - shared-modules/organization
+          - shared-modules/pdf
+          - shared-modules/saas-base
+          - shared-modules/settings
+          - shared-modules/static
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26"
+          cache: true
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+
+      - name: Build module
+        working-directory: ${{ matrix.module }}
+        run: go build ./...
+
+  server-test:
+    name: Build and smoke test server-test
+    runs-on: ubuntu-latest
+    needs: build-go
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.26"
+          cache: true
+          cache-dependency-path: server-test/go.sum
+
+      - name: Build server-test
+        working-directory: server-test
+        run: go build -o server-test-bin .
+
+      - name: Smoke test server-test
+        run: make smoke-server-test
+
+  oci-image:
+    name: Build OCI image
+    runs-on: ubuntu-latest
+    needs: server-test
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to Docker Hub
+        if: startsWith(github.ref, 'refs/tags/') || inputs.push-image
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: unburdy
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build and optionally push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: server-test/Dockerfile
+          push: ${{ startsWith(github.ref, 'refs/tags/') || inputs.push-image }}
+          load: ${{ !startsWith(github.ref, 'refs/tags/') && !inputs.push-image }}
+          tags: |
+            ${{ env.IMAGE_NAME }}:${{ github.ref_name }}
+            ${{ env.IMAGE_NAME }}:sha-${{ github.sha }}
