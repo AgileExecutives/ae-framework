@@ -72,7 +72,7 @@ test.describe('Application Navigation', () => {
     await page.goto('/this-route-does-not-exist');
     await page.waitForLoadState('networkidle');
     
-    expect(page.getByText('Seite nicht gefunden')).toBeVisible();
+    await expect(page.getByText('Seite nicht gefunden')).toBeVisible();
 
     // For now, just verify navigation doesn't crash
     await page.waitForTimeout(500);
@@ -86,7 +86,7 @@ test.describe('Application Navigation', () => {
     await page.goto('/invalid/nested/route/structure');
     await page.waitForLoadState('networkidle');
     
-    expect(page.getByText('Seite nicht gefunden')).toBeVisible();
+    await expect(page.getByText('Seite nicht gefunden')).toBeVisible();
 
     // Should handle gracefully
     await page.waitForTimeout(500);

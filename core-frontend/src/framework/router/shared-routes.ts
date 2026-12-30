@@ -60,11 +60,21 @@ export function createBaseRoutes() {
       name: 'Error',
       component: ErrorPage,
       meta: { requiresAuth: false },
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'NotFound',
+      component: NotFoundView,
+      meta: { requiresAuth: false },
     }
   ]
 }
 
 export function addCatchAllRoute( router: Router ) {
+  if (router.hasRoute('NotFound')) {
+    return
+  }
+
   return router.addRoute({
     path: '/:pathMatch(.*)*',
     name: 'NotFound',

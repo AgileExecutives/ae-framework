@@ -121,7 +121,9 @@ export default defineConfig({
        * Use the dev server by default for faster feedback loop.
        * Use the preview server on CI for more realistic testing.
        */
-      command: isCI ? 'npm run preview' : 'npm run dev -- --port 3005',
+      command: isCI
+        ? 'npm run dev -- --host 127.0.0.1 --port 4173'
+        : 'npm run dev -- --port 3005',
       port: frontendPort,
       reuseExistingServer: !isCI,
     },
