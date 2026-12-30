@@ -39,7 +39,18 @@ test.describe('Vue App E2E Tests', () => {
     
     expect(registerResponse.status()).toBe(201);
     const registerData = await registerResponse.json();
-    const token = registerData.data.token;
+    let token = registerData.data.token;
+
+    const loginResponse = await page.request.post(`${API_BASE_URL}/auth/login`, {
+      data: {
+        email: uniqueEmail,
+        password: 'TestPass123!'
+      }
+    });
+    if (loginResponse.status() === 200) {
+      const loginData = await loginResponse.json();
+      token = loginData.data?.token ?? token;
+    }
     
     // Set token in localStorage
     await page.goto('/');

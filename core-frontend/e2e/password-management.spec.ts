@@ -56,13 +56,57 @@ async function createAuthenticatedUser(request: any) {
   
   const registerData = await registerResponse.json();
   console.log('✅ User registered successfully');
+
+  const loginResponse = await request.post(`${API_BASE_URL}/auth/login`, {
+    data: {
+      email: user.email,
+      password: user.password
+    }
+  });
+
+  if (loginResponse.status() === 200) {
+    const loginData = await loginResponse.json();
+    if (loginData.data?.token) {
+      return {
+        user,
+        token: loginData.data.token
+      };
+    }
+  }
   
-  // Use the onboarding token from registration response instead of trying to login
-  // (Login requires email verification, but onboarding token works for change password)
+  // Fall back to the registration onboarding token if login is not available.
   return {
     user,
     token: registerData.data.token // This is the onboarding token
   };
+}
+
+async function getResetToken(request: any, email: string): Promise<string> {
+  for (let attempt = 0; attempt < 20; attempt++) {
+    const emailsResponse = await request.get(`${API_BASE_URL}/emails/latest-emails`);
+    if (emailsResponse.status() === 200) {
+      const emailsData = await emailsResponse.json();
+      const resetEmails = (emailsData.data ?? [])
+        .filter((emailRecord: any) => emailRecord.to === email)
+        .filter((emailRecord: any) => {
+          const subject = String(emailRecord.subject ?? '').toLowerCase();
+          return subject.includes('password') && subject.includes('reset');
+        })
+        .reverse();
+
+      for (const resetEmail of resetEmails) {
+        const content = `${resetEmail.text ?? ''}\n${resetEmail.html ?? ''}`
+          .replaceAll('&amp;', '&')
+          .replaceAll('&#x2F;', '/')
+          .replaceAll('&#47;', '/');
+        const match = content.match(/\/new-password(?:\?token=|\/)([A-Za-z0-9._~%\-]+)/);
+        if (match) return match[1];
+      }
+    }
+    await new Promise(resolve => setTimeout(resolve, 250));
+  }
+
+  throw new Error('Token not found in email');
 }
 
 test.describe('Password Management E2E Tests', () => {
@@ -93,10 +137,10 @@ test.describe('Password Management E2E Tests', () => {
     await page.click('[data-testid="forgot-submit"]');
     
     // Wait for redirect
-    await page.waitForTimeout(200);
-    
     // Should redirect to success page
-    await page.waitForURL('**/success**', { timeout: 3000 });
+    await page.waitForURL((url) => {
+      return url.pathname === '/success' && url.searchParams.get('type') === 'password-reset'
+    }, { timeout: 10000 });
     const successUrl = page.url();
     expect(successUrl).toContain('/success');
     
@@ -116,10 +160,10 @@ test.describe('Password Management E2E Tests', () => {
     await page.locator('[data-testid="forgot-submit"]').click();
     
     // Wait for redirect
-    await page.waitForTimeout(2000);
-    
     // Should still redirect to success (security best practice - don't reveal if email exists)
-    await page.waitForURL('**/success**', { timeout: 3000 });
+    await page.waitForURL((url) => {
+      return url.pathname === '/success' && url.searchParams.get('type') === 'password-reset'
+    }, { timeout: 10000 });
     const successUrl = page.url();
     expect(successUrl).toContain('/success');
     
@@ -170,30 +214,7 @@ test.describe('Password Management E2E Tests', () => {
       data: { email: user.user.email }
     });
     
-    // Wait longer for email to be sent
-    await page.waitForTimeout(4000);
-    
-    // Fetch the reset token from the latest email
-    const emailsResponse = await request.get(`${API_BASE_URL}/emails/latest-emails`);
-    const emailsData = await emailsResponse.json();
-    console.log('📧 Emails fetched:', emailsData.data.map((email: any) => email.subject));
-    
-    const resetEmail = emailsData.data.find((email: any) => 
-      email.to === user.user.email && 
-      email.subject.toLowerCase().includes('password') && 
-      email.subject.toLowerCase().includes('reset')
-    );
-    
-    if (!resetEmail) {
-      throw new Error('Reset email not found');
-    }
-    
-    // Extract token from email text (format: /new-password?token=xxx)
-    const tokenMatch = resetEmail.text.match(/\/new-password\?token=([^\s]+)/);
-    if (!tokenMatch) {
-      throw new Error('Token not found in email');
-    }
-    const testToken = tokenMatch[1];
+    const testToken = await getResetToken(request, user.user.email);
     
     await page.goto(`/new-password?token=${testToken}`);
     await page.waitForLoadState('networkidle');
@@ -224,16 +245,7 @@ test.describe('Password Management E2E Tests', () => {
       data: { email: user.email }
     });
     
-    // Wait and fetch the reset token from email
-    await page.waitForTimeout(6000);
-    const emailsResponse = await request.get(`${API_BASE_URL}/emails/latest-emails`);
-    const emailsData = await emailsResponse.json();
-    console.log('📧 Emails fetched:', emailsData.data.map((email: any) => email.subject));
-    const resetEmail = emailsData.data.find((email: any) => 
-      email.subject.toLowerCase().includes('password') && email.subject.toLowerCase().includes('reset')
-    );
-    const tokenMatch = resetEmail.text.match(/\/new-password\?token=([^\s]+)/);
-    const testToken = tokenMatch[1];
+    const testToken = await getResetToken(request, user.email);
     
     await page.goto(`/new-password?token=${testToken}`);
     await page.waitForLoadState('networkidle');
@@ -284,15 +296,7 @@ test.describe('Password Management E2E Tests', () => {
       data: { email: user.email }
     });
     
-    // Wait and fetch the reset token from email
-    await page.waitForTimeout(500);
-    const emailsResponse = await request.get(`${API_BASE_URL}/emails/latest-emails`);
-    const emailsData = await emailsResponse.json();
-    const resetEmail = emailsData.data.find((email: any) => 
-      email.subject.toLowerCase().includes('password') && email.subject.toLowerCase().includes('reset')
-    );
-    const tokenMatch = resetEmail.text.match(/\/new-password\?token=([^\s]+)/);
-    const testToken = tokenMatch[1];
+    const testToken = await getResetToken(request, user.email);
     
     await page.goto(`/new-password?token=${testToken}`);
     await page.waitForLoadState('networkidle');
@@ -460,10 +464,10 @@ test.describe('Password Management E2E Tests', () => {
       await page.locator('[data-testid="change-submit"]').click();
       
       // Wait for redirect
-      await page.waitForTimeout(2000);
-      
       // Should redirect to success page
-      await page.waitForURL('**/success**', { timeout: 3000 });
+      await page.waitForURL((url) => {
+        return url.pathname === '/success' && url.searchParams.get('type') === 'password-change'
+      }, { timeout: 10000 });
       const successUrl = page.url();
       expect(successUrl).toContain('/success');
       expect(successUrl).toContain('password-change');

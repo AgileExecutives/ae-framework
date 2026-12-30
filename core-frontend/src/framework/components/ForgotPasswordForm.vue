@@ -73,7 +73,7 @@ const onSubmit = async (event: Event) => {
     await authStore.forgotPassword(formData.email)
     
     // Redirect to success page
-    router.push({ 
+    await router.push({ 
       path: '/success', 
       query: { 
         type: 'password-reset',

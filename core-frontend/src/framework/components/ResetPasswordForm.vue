@@ -142,7 +142,7 @@ const onSubmit = async (event: Event) => {
     await authStore.resetPassword(token.value, formData.newPassword)
     
     // Redirect to success page
-    router.push({ 
+    await router.push({ 
       path: '/success', 
       query: { type: 'password-reset' } 
     })
