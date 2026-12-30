@@ -105,7 +105,8 @@ jobs:
           RATE_LIMIT_ENABLED: "false"
           FEATURE_EMAIL_VERIFICATION: "false"
           E2E_API_BASE_URL: "http://localhost:8081/api/v1"
-          VITE_API_BASE_URL: "http://localhost:8081/api/v1"
+          VITE_API_BASE_URL: "/api/v1"
+          VITE_API_SERVER_URL: "http://localhost:8081"
         run: ${{ matrix.command }}
 
       - name: Upload Playwright report
@@ -164,5 +165,6 @@ jobs:
           RATE_LIMIT_ENABLED: "false"
           FEATURE_EMAIL_VERIFICATION: "false"
           E2E_API_BASE_URL: "http://localhost:8081/api/v1"
-          VITE_API_BASE_URL: "http://localhost:8081/api/v1"
+          VITE_API_BASE_URL: "/api/v1"
+          VITE_API_SERVER_URL: "http://localhost:8081"
         run: make test
