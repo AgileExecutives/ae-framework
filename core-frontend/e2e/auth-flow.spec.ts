@@ -99,14 +99,10 @@ test.describe('Authentication E2E Tests', () => {
     await page.click('[data-testid="register-submit"]');
     
     // Wait a bit for the form to process
-    await page.waitForTimeout(2000);
-    
-    // Check current URL to see if redirect happened
-    const currentUrl = page.url();
-    console.log(`📍 Current URL after submit: ${currentUrl}`);
-    
     // Should redirect to success page
-    await page.waitForURL('**/success**', { timeout: 3000 });
+    await page.waitForURL((url) => {
+      return url.pathname === '/success' && url.searchParams.get('type') === 'registration'
+    }, { timeout: 10000 });
     const successUrl = page.url();
     expect(successUrl).toContain('/success');
     expect(successUrl).toContain('registration');
@@ -170,7 +166,7 @@ test.describe('Authentication E2E Tests', () => {
     await page.waitForTimeout(2000);
     
     // Should redirect to success page
-    await page.waitForURL('**/success**', { timeout: 5000 });
+    await page.waitForURL('**/success**', { timeout: 10000 });
     const verifySuccessUrl = page.url();
     expect(verifySuccessUrl).toContain('/success');
     expect(verifySuccessUrl).toContain('type=email-verified');
@@ -187,7 +183,7 @@ test.describe('Authentication E2E Tests', () => {
     await page.fill('[data-testid="login-password"]', testUser.password);
     await page.click('[data-testid="login-submit"]');
     
-    await expect(page).toHaveURL(/\/dashboard(?:[/?#]|$)/, { timeout: 5000 });
+    await expect(page).toHaveURL(/\/dashboard(?:[/?#]|$)/, { timeout: 10000 });
     console.log(`📍 Current URL: ${page.url()}`);
     
     console.log('✅ Registration flow with email verification completed successfully');
@@ -226,7 +222,7 @@ test.describe('Authentication E2E Tests', () => {
     // Submit login
     await page.click('[data-testid="login-submit"]');
 
-    await expect(page).toHaveURL(/\/dashboard(?:[/?#]|$)/, { timeout: 5000 });
+    await expect(page).toHaveURL(/\/dashboard(?:[/?#]|$)/, { timeout: 10000 });
     console.log('Current URL after login:', page.url());
     
     console.log('✅ Login form test completed');

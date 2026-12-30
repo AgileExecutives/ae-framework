@@ -91,7 +91,7 @@ async function handleLogin() {
     // Default to dashboard when redirect is root or empty
     if (!redirectPath || redirectPath === '/') redirectPath = '/dashboard'
 
-    const result = await router.push('/dashboard')
+    const result = await router.push(redirectPath)
     console.log('🔐 Navigation result:', result, 'currentRoute=', router.currentRoute.value.fullPath)
     
   } catch (error: any) {

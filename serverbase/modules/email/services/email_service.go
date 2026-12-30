@@ -23,6 +23,11 @@ import (
 
 const mockEmailsFilePath = "tmp/mock_emails.json"
 
+var (
+	mockEmailsInit  sync.Once
+	mockEmailsMutex sync.Mutex
+)
+
 // MockEmailRecord represents a single email stored in mock mode
 type MockEmailRecord struct {
 	To      string    `json:"to"`
@@ -71,9 +76,8 @@ type EmailData struct {
 
 // EmailService handles email operations
 type EmailService struct {
-	provider       EmailProvider
-	templates      map[EmailTemplate]*template.Template
-	mockEmailMutex sync.Mutex
+	provider  EmailProvider
+	templates map[EmailTemplate]*template.Template
 }
 
 // NewEmailService creates a new email service
@@ -691,28 +695,33 @@ func (e *EmailService) htmlToText(html string) string {
 
 // initMockEmailsFile creates an empty mock emails JSON file
 func (e *EmailService) initMockEmailsFile() {
-	dir := filepath.Dir(mockEmailsFilePath)
-	if err := os.MkdirAll(dir, 0755); err != nil {
-		log.Printf("Failed to create tmp directory: %v", err)
-		return
-	}
-	emptyArray := []MockEmailRecord{}
-	data, err := json.MarshalIndent(emptyArray, "", "  ")
-	if err != nil {
-		log.Printf("Failed to marshal empty email array: %v", err)
-		return
-	}
-	if err := os.WriteFile(mockEmailsFilePath, data, 0644); err != nil {
-		log.Printf("Failed to initialize mock emails file: %v", err)
-		return
-	}
-	log.Printf("✅ Initialized mock emails file at %s (cleared on server start)", mockEmailsFilePath)
+	mockEmailsInit.Do(func() {
+		mockEmailsMutex.Lock()
+		defer mockEmailsMutex.Unlock()
+
+		dir := filepath.Dir(mockEmailsFilePath)
+		if err := os.MkdirAll(dir, 0755); err != nil {
+			log.Printf("Failed to create tmp directory: %v", err)
+			return
+		}
+		emptyArray := []MockEmailRecord{}
+		data, err := json.MarshalIndent(emptyArray, "", "  ")
+		if err != nil {
+			log.Printf("Failed to marshal empty email array: %v", err)
+			return
+		}
+		if err := os.WriteFile(mockEmailsFilePath, data, 0644); err != nil {
+			log.Printf("Failed to initialize mock emails file: %v", err)
+			return
+		}
+		log.Printf("✅ Initialized mock emails file at %s (cleared on server start)", mockEmailsFilePath)
+	})
 }
 
 // saveMockEmail appends an email to the mock emails JSON file
 func (e *EmailService) saveMockEmail(to, subject, htmlBody, textBody string) {
-	e.mockEmailMutex.Lock()
-	defer e.mockEmailMutex.Unlock()
+	mockEmailsMutex.Lock()
+	defer mockEmailsMutex.Unlock()
 	fmt.Printf("\n🔵 Saving mock email to file: %s\n", mockEmailsFilePath)
 	var emails []MockEmailRecord
 	data, err := os.ReadFile(mockEmailsFilePath)
@@ -742,6 +751,9 @@ func (e *EmailService) saveMockEmail(to, subject, htmlBody, textBody string) {
 
 // GetLatestEmails returns all emails from the mock emails file
 func (e *EmailService) GetLatestEmails() ([]MockEmailRecord, error) {
+	mockEmailsMutex.Lock()
+	defer mockEmailsMutex.Unlock()
+
 	var emails []MockEmailRecord
 	data, err := os.ReadFile(mockEmailsFilePath)
 	if err != nil {

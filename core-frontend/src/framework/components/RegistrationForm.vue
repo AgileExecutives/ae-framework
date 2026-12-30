@@ -158,7 +158,7 @@ const onSubmit = async (event: Event) => {
     })
 
     // Redirect to success page
-    router.push({ 
+    await router.push({ 
       path: '/success', 
       query: { type: 'registration' } 
     })

@@ -2,8 +2,11 @@ package integration
 
 import (
 	"encoding/json"
+	"html"
 	"regexp"
+	"strings"
 	"testing"
+	"time"
 )
 
 func TestPasswordResetFullFlow(t *testing.T) {
@@ -20,28 +23,42 @@ func TestPasswordResetFullFlow(t *testing.T) {
 		t.Fatalf("forgot-password failed status=%d", resp.StatusCode)
 	}
 
-	// Retrieve latest mock emails
-	resp, respBody := AuthRequest(t, "", "GET", testServerAPIBaseURL()+"/emails/latest-emails", nil)
-	if resp.StatusCode != 200 {
-		t.Fatalf("latest-emails failed status=%d body=%s", resp.StatusCode, string(respBody))
+	// Retrieve the reset email, polling briefly for mock-email persistence.
+	token := ""
+	resetRe := regexp.MustCompile(`new-password(?:\?token=|/)([A-Za-z0-9\-\._~%]+)`)
+	deadline := time.Now().Add(5 * time.Second)
+	for time.Now().Before(deadline) {
+		resp, respBody := AuthRequest(t, "", "GET", testServerAPIBaseURL()+"/emails/latest-emails", nil)
+		if resp.StatusCode == 200 {
+			var parsed map[string]interface{}
+			if err := json.Unmarshal(respBody, &parsed); err == nil {
+				if data, ok := parsed["data"].([]interface{}); ok {
+					for i := len(data) - 1; i >= 0; i-- {
+						emailRecord, ok := data[i].(map[string]interface{})
+						if !ok {
+							continue
+						}
+						if recipient, _ := emailRecord["to"].(string); recipient != "" && !strings.EqualFold(recipient, email) {
+							continue
+						}
+						emailHTML, _ := emailRecord["html"].(string)
+						emailHTML = html.UnescapeString(emailHTML)
+						if m := resetRe.FindStringSubmatch(emailHTML); len(m) >= 2 {
+							token = m[1]
+							break
+						}
+					}
+				}
+			}
+		}
+		if token != "" {
+			break
+		}
+		time.Sleep(100 * time.Millisecond)
 	}
-	var parsed map[string]interface{}
-	if err := json.Unmarshal(respBody, &parsed); err != nil {
-		t.Fatalf("invalid latest-emails response: %v", err)
-	}
-	data, _ := parsed["data"].([]interface{})
-	if len(data) == 0 {
-		t.Fatalf("no mock emails found")
-	}
-	// Use last email HTML to extract token
-	last := data[len(data)-1].(map[string]interface{})
-	html, _ := last["html"].(string)
-	re := regexp.MustCompile(`new-password\?token=([A-Za-z0-9\-\._~%]+)`)
-	m := re.FindStringSubmatch(html)
-	if len(m) < 2 {
+	if token == "" {
 		t.Fatalf("reset token not found in email html")
 	}
-	token := m[1]
 
 	// Reset password using token
 	newPw := map[string]string{"new_password": "NewPass!234"}
